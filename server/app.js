@@ -44,7 +44,9 @@ for (const m of ['get', 'post', 'put', 'patch', 'delete']) {
     orig(p, ...handlers.map((h) => (req, res, next) => Promise.resolve(h(req, res, next)).catch(next)));
 }
 
-app.use('/api', async (req, _res, next) => {
+app.use('/api', async (req, res, next) => {
+  // 공개 상태가 바뀌면 바로 보여야 하므로 API 응답은 절대 캐시하지 않는다
+  res.set('Cache-Control', 'no-store, private');
   try {
     req.db = await getDb();
     next();
@@ -271,8 +273,11 @@ routes.get('/catalog', auth, async (req, res) => {
     return res.json({ ...meta, items: items.map((x) => ({ ...x, released: true, scope: rel[x.key] || [] })) });
   }
   const keys = await releasedKeys(req.db, req.user.id);
-  const hasTeacher = !!(await req.db.get("SELECT 1 AS x FROM tk_links WHERE student_id = ? AND status = 'accepted'", req.user.id));
-  res.json({ ...meta, hasTeacher, items: items.map((x) => ({ ...x, released: keys.has(x.key) })) });
+  const myLinks = await req.db.all(
+    'SELECT l.status, t.name, t.username FROM tk_links l JOIN tk_users t ON t.id = l.teacher_id WHERE l.student_id = ?', req.user.id);
+  const teachers = myLinks.filter((l) => l.status === 'accepted').map((l) => ({ name: l.name, username: l.username }));
+  const pending = myLinks.filter((l) => l.status === 'pending').map((l) => ({ name: l.name, username: l.username }));
+  res.json({ ...meta, hasTeacher: teachers.length > 0, teachers, pending, releasedCount: keys.size, items: items.map((x) => ({ ...x, released: keys.has(x.key) })) });
 });
 
 routes.get('/items/:key', auth, async (req, res) => {

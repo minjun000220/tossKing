@@ -8,10 +8,19 @@ export default function Release() {
   const [sp, setSp] = useSearchParams();
   const [cat, setCat] = useState(null);
   const [links, setLinks] = useState(null);
+  const [pending, setPending] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const load = () => api.get('/api/catalog').then(setCat);
-  useEffect(() => { load(); api.get('/api/links').then((d) => setLinks(d.links.filter((l) => l.status === 'accepted'))); }, []);
+  const loadLinks = () => api.get('/api/links').then((d) => { setLinks(d.links.filter((l) => l.status === 'accepted')); setPending(d.links.filter((l) => l.status === 'pending')); });
+  useEffect(() => { load(); loadLinks(); }, []);
+  const accept = async (id) => { await api.post(`/api/links/${id}/accept`); await loadLinks(); };
+  const PendingNote = () => pending.length > 0 && (
+    <div className="lock-note warn" style={{ flexWrap: 'wrap' }}>
+      ⏳ 수락하지 않은 연결 요청이 있어요. 수락해야 그 학생에게 자료를 공개할 수 있어요:
+      {pending.map((l) => <button key={l.id} className="btn primary xs" onClick={() => accept(l.id)}>{l.other_name} (@{l.other_username}) 수락</button>)}
+    </div>
+  );
   if (!cat || !links) return <Loading />;
 
   const param = sp.get('link');
@@ -32,6 +41,7 @@ export default function Release() {
     return (
       <div className="page">
         <div className="page-head"><div><h1>자료 공개</h1></div></div>
+        <PendingNote />
         <div className="empty">아직 연결된 학생이 없어요. 학생이 강사 아이디로 연결 요청을 보내면 <Link to="/">내 학생</Link>에서 수락할 수 있어요.</div>
       </div>
     );
@@ -74,6 +84,7 @@ export default function Release() {
         <div><h1>자료 공개</h1><p className="muted">학생을 고르고, 체크한 자료만 그 학생에게 보여요. 진도에 맞춰 조금씩 열어 주세요.</p></div>
       </div>
 
+      <PendingNote />
       <div className="card rel-targets">
         <span className="small muted">공개 대상</span>
         <div className="chips">

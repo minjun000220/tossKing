@@ -6,7 +6,12 @@ import { useAuth } from '../App.jsx';
 export function LockedNote({ catalog }) {
   const { user } = useAuth();
   if (user.role === 'teacher') return <div className="lock-note">👩‍🏫 강사 미리보기: 모든 자료를 볼 수 있어요. 학생에게는 <Link to="/release">자료 공개</Link>에서 연 것만 보입니다.</div>;
-  if (!catalog.hasTeacher) return <div className="lock-note">🔒 강사와 연결되면 진도에 맞춰 자료가 공개돼요. <Link to="/">홈에서 연결하기</Link></div>;
+  const who = (l) => `${l.name} (@${l.username})`;
+  if (!catalog.hasTeacher) {
+    if (catalog.pending?.length) return <div className="lock-note">⏳ {catalog.pending.map(who).join(', ')} 강사님의 <b>수락을 기다리는 중</b>이에요. 강사가 수락해야 공개된 자료가 보여요.</div>;
+    return <div className="lock-note">🔒 강사와 연결되면 진도에 맞춰 자료가 공개돼요. <Link to="/">홈에서 연결하기</Link></div>;
+  }
+  if (!catalog.releasedCount) return <div className="lock-note">📭 연결된 강사: {catalog.teachers.map(who).join(', ')} · 아직 나에게 공개된 자료가 없어요.</div>;
   return null;
 }
 
