@@ -69,7 +69,7 @@ async function currentUser(req) {
   if (!token) return null;
   try {
     const { uid } = jwt.verify(token, SECRET);
-    return (await req.db.get('SELECT * FROM users WHERE id = ?', uid)) || null;
+    return (await req.db.get('SELECT * FROM tk_users WHERE id = ?', uid)) || null;
   } catch {
     return null;
   }
@@ -89,12 +89,12 @@ function teacherOnly(req, _res, next) {
 
 // ---------- 권한 helpers ----------
 const linkOf = (db, teacherId, studentId) =>
-  db.get("SELECT * FROM links WHERE teacher_id = ? AND student_id = ? AND status = 'accepted'", teacherId, studentId);
+  db.get("SELECT * FROM tk_links WHERE teacher_id = ? AND student_id = ? AND status = 'accepted'", teacherId, studentId);
 
 async function releasedKeys(db, studentId) {
   const rows = await db.all(
-    `SELECT DISTINCT r.item_key FROM releases r
-     JOIN links l ON l.teacher_id = r.teacher_id AND l.student_id = ? AND l.status = 'accepted'
+    `SELECT DISTINCT r.item_key FROM tk_releases r
+     JOIN tk_links l ON l.teacher_id = r.teacher_id AND l.student_id = ? AND l.status = 'accepted'
      WHERE r.link_id = 0 OR r.link_id = l.id`, studentId);
   return new Set(rows.map((r) => r.item_key));
 }
@@ -106,7 +106,7 @@ async function canAccess(db, user, key) {
 
 async function areFriends(db, a, b) {
   return !!(await db.get(
-    "SELECT 1 AS x FROM friends WHERE status = 'accepted' AND ((requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?))",
+    "SELECT 1 AS x FROM tk_friends WHERE status = 'accepted' AND ((requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?))",
     a, b, b, a));
 }
 
@@ -121,10 +121,10 @@ async function viewLevel(db, viewer, targetId) {
 // Part 2 사진 덮어쓰기 (학생: 연결된 강사가 지정한 것)
 async function overridesFor(db, user) {
   const rows = user.role === 'teacher'
-    ? await db.all('SELECT item_key, image_url FROM overrides WHERE teacher_id = ?', user.id)
+    ? await db.all('SELECT item_key, image_url FROM tk_overrides WHERE teacher_id = ?', user.id)
     : await db.all(
-      `SELECT o.item_key, o.image_url FROM overrides o
-       JOIN links l ON l.teacher_id = o.teacher_id AND l.student_id = ? AND l.status = 'accepted'`, user.id);
+      `SELECT o.item_key, o.image_url FROM tk_overrides o
+       JOIN tk_links l ON l.teacher_id = o.teacher_id AND l.student_id = ? AND l.status = 'accepted'`, user.id);
   return Object.fromEntries(rows.map((r) => [r.item_key, r.image_url]));
 }
 
@@ -137,18 +137,18 @@ routes.post('/auth/signup', async (req, res) => {
   if (!/^[a-zA-Z0-9_.-]{3,30}$/.test(username)) throw new HttpError(400, '아이디는 영문/숫자 3~30자로 입력하세요.');
   if (!name) throw new HttpError(400, '이름을 입력하세요.');
   if (password.length < 6) throw new HttpError(400, '비밀번호는 6자 이상이어야 합니다.');
-  if (await req.db.get('SELECT 1 AS x FROM users WHERE lower(username) = lower(?)', username)) {
+  if (await req.db.get('SELECT 1 AS x FROM tk_users WHERE lower(username) = lower(?)', username)) {
     throw new HttpError(409, '이미 사용 중인 아이디입니다.');
   }
   const hash = await bcrypt.hash(password, 10);
   const user = await req.db.get(
-    'INSERT INTO users (role, username, password_hash, name) VALUES (?, ?, ?, ?) RETURNING *', role, username, hash, name);
+    'INSERT INTO tk_users (role, username, password_hash, name) VALUES (?, ?, ?, ?) RETURNING *', role, username, hash, name);
   setSession(req, res, user);
   res.json({ user: publicUser(user) });
 });
 
 routes.post('/auth/login', async (req, res) => {
-  const user = await req.db.get('SELECT * FROM users WHERE lower(username) = lower(?)', str(req.body.username, 40).trim());
+  const user = await req.db.get('SELECT * FROM tk_users WHERE lower(username) = lower(?)', str(req.body.username, 40).trim());
   if (!user || !(await bcrypt.compare(str(req.body.password, 200), user.password_hash))) {
     throw new HttpError(401, '아이디 또는 비밀번호가 올바르지 않습니다.');
   }
@@ -171,46 +171,46 @@ routes.get('/links', auth, async (req, res) => {
   const rows = u.role === 'teacher'
     ? await req.db.all(`
         SELECT l.*, s.name AS other_name, s.username AS other_username, s.id AS other_id,
-          CAST((SELECT COUNT(*) FROM attempts a WHERE a.user_id = s.id AND a.kind <> 'word') AS INTEGER) AS attempt_count,
-          (SELECT MAX(a.created_at) FROM attempts a WHERE a.user_id = s.id) AS last_at
-        FROM links l JOIN users s ON s.id = l.student_id
+          CAST((SELECT COUNT(*) FROM tk_attempts a WHERE a.user_id = s.id AND a.kind <> 'word') AS INTEGER) AS attempt_count,
+          (SELECT MAX(a.created_at) FROM tk_attempts a WHERE a.user_id = s.id) AS last_at
+        FROM tk_links l JOIN tk_users s ON s.id = l.student_id
         WHERE l.teacher_id = ? AND l.status <> 'rejected'
         ORDER BY CASE WHEN l.status = 'pending' THEN 0 ELSE 1 END, s.name`, u.id)
     : await req.db.all(`
         SELECT l.*, t.name AS other_name, t.username AS other_username, t.id AS other_id
-        FROM links l JOIN users t ON t.id = l.teacher_id
+        FROM tk_links l JOIN tk_users t ON t.id = l.teacher_id
         WHERE l.student_id = ? ORDER BY l.created_at DESC`, u.id);
   res.json({ links: rows });
 });
 
 routes.post('/links', auth, async (req, res) => {
   if (req.user.role !== 'student') throw new HttpError(403, '학생 계정만 강사에게 요청할 수 있습니다.');
-  const teacher = await req.db.get("SELECT * FROM users WHERE lower(username) = lower(?) AND role = 'teacher'", str(req.body.teacherUsername, 40).trim());
+  const teacher = await req.db.get("SELECT * FROM tk_users WHERE lower(username) = lower(?) AND role = 'teacher'", str(req.body.teacherUsername, 40).trim());
   if (!teacher) throw new HttpError(404, '해당 아이디의 강사를 찾을 수 없습니다.');
-  const existing = await req.db.get('SELECT * FROM links WHERE teacher_id = ? AND student_id = ?', teacher.id, req.user.id);
+  const existing = await req.db.get('SELECT * FROM tk_links WHERE teacher_id = ? AND student_id = ?', teacher.id, req.user.id);
   const message = str(req.body.message, 200);
   if (existing) {
     if (existing.status === 'accepted') throw new HttpError(409, '이미 연결된 강사입니다.');
-    await req.db.run("UPDATE links SET status = 'pending', message = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?", message, existing.id);
+    await req.db.run("UPDATE tk_links SET status = 'pending', message = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?", message, existing.id);
   } else {
-    await req.db.run('INSERT INTO links (teacher_id, student_id, message) VALUES (?, ?, ?)', teacher.id, req.user.id, message);
+    await req.db.run('INSERT INTO tk_links (teacher_id, student_id, message) VALUES (?, ?, ?)', teacher.id, req.user.id, message);
   }
   res.json({ ok: true });
 });
 
 routes.post('/links/:id/:action(accept|reject)', auth, teacherOnly, async (req, res) => {
-  const link = await req.db.get('SELECT * FROM links WHERE id = ? AND teacher_id = ?', int(req.params.id), req.user.id);
+  const link = await req.db.get('SELECT * FROM tk_links WHERE id = ? AND teacher_id = ?', int(req.params.id), req.user.id);
   if (!link) throw new HttpError(404, '요청을 찾을 수 없습니다.');
-  if (req.params.action === 'accept') await req.db.run("UPDATE links SET status = 'accepted', accepted_at = CURRENT_TIMESTAMP WHERE id = ?", link.id);
-  else await req.db.run("UPDATE links SET status = 'rejected' WHERE id = ?", link.id);
+  if (req.params.action === 'accept') await req.db.run("UPDATE tk_links SET status = 'accepted', accepted_at = CURRENT_TIMESTAMP WHERE id = ?", link.id);
+  else await req.db.run("UPDATE tk_links SET status = 'rejected' WHERE id = ?", link.id);
   res.json({ ok: true });
 });
 
 routes.delete('/links/:id', auth, async (req, res) => {
-  const link = await req.db.get('SELECT * FROM links WHERE id = ?', int(req.params.id));
+  const link = await req.db.get('SELECT * FROM tk_links WHERE id = ?', int(req.params.id));
   if (!link || (link.teacher_id !== req.user.id && link.student_id !== req.user.id)) throw new HttpError(404, '연결을 찾을 수 없습니다.');
-  await req.db.run('DELETE FROM releases WHERE link_id = ?', link.id);
-  await req.db.run('DELETE FROM links WHERE id = ?', link.id);
+  await req.db.run('DELETE FROM tk_releases WHERE link_id = ?', link.id);
+  await req.db.run('DELETE FROM tk_links WHERE id = ?', link.id);
   res.json({ ok: true });
 });
 
@@ -219,7 +219,7 @@ routes.get('/friends', auth, async (req, res) => {
   const rows = await req.db.all(`
     SELECT f.*, u.id AS other_id, u.name AS other_name, u.username AS other_username,
       CASE WHEN f.requester_id = ? THEN 'out' ELSE 'in' END AS direction
-    FROM friends f JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+    FROM tk_friends f JOIN tk_users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
     WHERE f.requester_id = ? OR f.addressee_id = ?
     ORDER BY f.status DESC, u.name`, req.user.id, req.user.id, req.user.id, req.user.id);
   res.json({ friends: rows });
@@ -227,33 +227,33 @@ routes.get('/friends', auth, async (req, res) => {
 
 routes.post('/friends', auth, async (req, res) => {
   if (req.user.role !== 'student') throw new HttpError(403, '학생만 친구를 추가할 수 있습니다.');
-  const other = await req.db.get("SELECT * FROM users WHERE lower(username) = lower(?) AND role = 'student'", str(req.body.username, 40).trim());
+  const other = await req.db.get("SELECT * FROM tk_users WHERE lower(username) = lower(?) AND role = 'student'", str(req.body.username, 40).trim());
   if (!other) throw new HttpError(404, '해당 아이디의 학생을 찾을 수 없습니다.');
   if (other.id === req.user.id) throw new HttpError(400, '나 자신은 추가할 수 없어요.');
   const ex = await req.db.get(
-    'SELECT * FROM friends WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)',
+    'SELECT * FROM tk_friends WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)',
     req.user.id, other.id, other.id, req.user.id);
   if (ex) {
     if (ex.status === 'accepted') throw new HttpError(409, '이미 친구예요.');
     // 상대가 이미 나에게 요청했다면 바로 수락
     if (ex.requester_id === other.id) {
-      await req.db.run("UPDATE friends SET status = 'accepted' WHERE id = ?", ex.id);
+      await req.db.run("UPDATE tk_friends SET status = 'accepted' WHERE id = ?", ex.id);
       return res.json({ ok: true, accepted: true });
     }
     throw new HttpError(409, '이미 요청을 보냈어요.');
   }
-  await req.db.run('INSERT INTO friends (requester_id, addressee_id) VALUES (?, ?)', req.user.id, other.id);
+  await req.db.run('INSERT INTO tk_friends (requester_id, addressee_id) VALUES (?, ?)', req.user.id, other.id);
   res.json({ ok: true });
 });
 
 routes.post('/friends/:id/accept', auth, async (req, res) => {
-  const r = await req.db.run("UPDATE friends SET status = 'accepted' WHERE id = ? AND addressee_id = ?", int(req.params.id), req.user.id);
+  const r = await req.db.run("UPDATE tk_friends SET status = 'accepted' WHERE id = ? AND addressee_id = ?", int(req.params.id), req.user.id);
   if (!r.changes) throw new HttpError(404, '요청을 찾을 수 없습니다.');
   res.json({ ok: true });
 });
 
 routes.delete('/friends/:id', auth, async (req, res) => {
-  await req.db.run('DELETE FROM friends WHERE id = ? AND (requester_id = ? OR addressee_id = ?)', int(req.params.id), req.user.id, req.user.id);
+  await req.db.run('DELETE FROM tk_friends WHERE id = ? AND (requester_id = ? OR addressee_id = ?)', int(req.params.id), req.user.id, req.user.id);
   res.json({ ok: true });
 });
 
@@ -261,17 +261,17 @@ routes.delete('/friends/:id', auth, async (req, res) => {
 routes.get('/catalog', auth, async (req, res) => {
   const items = catalog();
   const doneRows = await req.db.all(
-    "SELECT item_key, COUNT(*) AS n, MAX(est) AS best, MAX(score) AS top FROM attempts WHERE user_id = ? AND kind <> 'word' GROUP BY item_key", req.user.id);
+    "SELECT item_key, COUNT(*) AS n, MAX(est) AS best, MAX(score) AS top FROM tk_attempts WHERE user_id = ? AND kind <> 'word' GROUP BY item_key", req.user.id);
   const done = Object.fromEntries(doneRows.map((r) => [r.item_key, { n: Number(r.n), best: r.best, top: r.top }]));
   const meta = { parts: PARTS, diffs: DIFFS, done };
   if (req.user.role === 'teacher') {
-    const rows = await req.db.all('SELECT link_id, item_key FROM releases WHERE teacher_id = ?', req.user.id);
+    const rows = await req.db.all('SELECT link_id, item_key FROM tk_releases WHERE teacher_id = ?', req.user.id);
     const rel = {};
     for (const r of rows) (rel[r.item_key] ||= []).push(r.link_id);
     return res.json({ ...meta, items: items.map((x) => ({ ...x, released: true, scope: rel[x.key] || [] })) });
   }
   const keys = await releasedKeys(req.db, req.user.id);
-  const hasTeacher = !!(await req.db.get("SELECT 1 AS x FROM links WHERE student_id = ? AND status = 'accepted'", req.user.id));
+  const hasTeacher = !!(await req.db.get("SELECT 1 AS x FROM tk_links WHERE student_id = ? AND status = 'accepted'", req.user.id));
   res.json({ ...meta, hasTeacher, items: items.map((x) => ({ ...x, released: keys.has(x.key) })) });
 });
 
@@ -294,10 +294,10 @@ routes.get('/words', auth, async (req, res) => {
   const keys = req.user.role === 'teacher' ? null : await releasedKeys(req.db, req.user.id);
   const list = units.map((u) => (!keys || keys.has(`words:${u.id}`) ? u : { id: u.id, title: u.title, desc: u.desc, locked: true, count: u.words.length }));
   const weak = req.user.role === 'student'
-    ? await req.db.all('SELECT w.*, u.name AS added_by_name, u.role AS added_by_role FROM weak_words w JOIN users u ON u.id = w.added_by WHERE w.student_id = ? ORDER BY w.created_at DESC', req.user.id)
+    ? await req.db.all('SELECT w.*, u.name AS added_by_name, u.role AS added_by_role FROM tk_weak_words w JOIN tk_users u ON u.id = w.added_by WHERE w.student_id = ? ORDER BY w.created_at DESC', req.user.id)
     : [];
   // 단어별 최근 연습 결과
-  const stats = await req.db.all("SELECT item_key, score FROM attempts WHERE user_id = ? AND kind = 'word' ORDER BY id DESC LIMIT 2000", req.user.id);
+  const stats = await req.db.all("SELECT item_key, score FROM tk_attempts WHERE user_id = ? AND kind = 'word' ORDER BY id DESC LIMIT 2000", req.user.id);
   const wordStats = {};
   for (const s of stats) {
     const w = (wordStats[s.item_key.toLowerCase()] ||= { tries: 0, ok: 0, last: null });
@@ -310,17 +310,17 @@ routes.get('/words', auth, async (req, res) => {
 routes.post('/releases', auth, teacherOnly, async (req, res) => {
   const keys = (Array.isArray(req.body.keys) ? req.body.keys : []).filter((k) => ALL_KEYS.has(k));
   const linkId = int(req.body.linkId);
-  if (linkId && !(await req.db.get("SELECT 1 AS x FROM links WHERE id = ? AND teacher_id = ? AND status = 'accepted'", linkId, req.user.id))) {
+  if (linkId && !(await req.db.get("SELECT 1 AS x FROM tk_links WHERE id = ? AND teacher_id = ? AND status = 'accepted'", linkId, req.user.id))) {
     throw new HttpError(404, '학생을 찾을 수 없습니다.');
   }
   await req.db.tx(async (q) => {
     for (const k of keys) {
       if (req.body.on) {
-        if (!(await q.get('SELECT 1 AS x FROM releases WHERE teacher_id = ? AND link_id = ? AND item_key = ?', req.user.id, linkId, k))) {
-          await q.run('INSERT INTO releases (teacher_id, link_id, item_key) VALUES (?, ?, ?)', req.user.id, linkId, k);
+        if (!(await q.get('SELECT 1 AS x FROM tk_releases WHERE teacher_id = ? AND link_id = ? AND item_key = ?', req.user.id, linkId, k))) {
+          await q.run('INSERT INTO tk_releases (teacher_id, link_id, item_key) VALUES (?, ?, ?)', req.user.id, linkId, k);
         }
       } else {
-        await q.run('DELETE FROM releases WHERE teacher_id = ? AND link_id = ? AND item_key = ?', req.user.id, linkId, k);
+        await q.run('DELETE FROM tk_releases WHERE teacher_id = ? AND link_id = ? AND item_key = ?', req.user.id, linkId, k);
       }
     }
   });
@@ -332,8 +332,8 @@ routes.put('/overrides', auth, teacherOnly, async (req, res) => {
   const url = str(req.body.url, 1000).trim();
   if (!/^(p2:p2-\d+|mock:\d+:q[34])$/.test(key)) throw new HttpError(400, 'Part 2 사진만 바꿀 수 있습니다.');
   if (url && !/^https?:\/\//.test(url)) throw new HttpError(400, 'http(s):// 로 시작하는 이미지 주소를 입력하세요.');
-  await req.db.run('DELETE FROM overrides WHERE teacher_id = ? AND item_key = ?', req.user.id, key);
-  if (url) await req.db.run('INSERT INTO overrides (teacher_id, item_key, image_url) VALUES (?, ?, ?)', req.user.id, key, url);
+  await req.db.run('DELETE FROM tk_overrides WHERE teacher_id = ? AND item_key = ?', req.user.id, key);
+  if (url) await req.db.run('INSERT INTO tk_overrides (teacher_id, item_key, image_url) VALUES (?, ?, ?)', req.user.id, key, url);
   res.json({ ok: true });
 });
 
@@ -384,7 +384,7 @@ routes.post('/attempts', auth, async (req, res) => {
   if (kind === 'word') { score = req.body.ok ? 1 : 0; est = null; } else ({ score, est } = summarize(data));
   const json = JSON.stringify(data).slice(0, 200000);
   const row = await req.db.get(
-    'INSERT INTO attempts (user_id, kind, part, item_key, title, score, est, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+    'INSERT INTO tk_attempts (user_id, kind, part, item_key, title, score, est, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
     req.user.id, kind, int(req.body.part), kind === 'word' ? key.toLowerCase() : key, str(req.body.title, 200), score, est, json);
   res.json({ ok: true, id: row.id, score, est });
 });
@@ -395,17 +395,17 @@ const attemptRow = (a, full) => ({
 });
 
 routes.get('/attempts/:id', auth, async (req, res) => {
-  const a = await req.db.get('SELECT * FROM attempts WHERE id = ?', int(req.params.id));
+  const a = await req.db.get('SELECT * FROM tk_attempts WHERE id = ?', int(req.params.id));
   if (!a) throw new HttpError(404, '기록을 찾을 수 없습니다.');
   const lvl = await viewLevel(req.db, req.user, a.user_id);
   if (lvl !== 'self' && lvl !== 'teacher') throw new HttpError(403, '볼 수 없는 기록입니다.');
-  const owner = await req.db.get('SELECT * FROM users WHERE id = ?', a.user_id);
+  const owner = await req.db.get('SELECT * FROM tk_users WHERE id = ?', a.user_id);
   res.json({ attempt: attemptRow(a, true), owner: publicUser(owner), canReview: lvl === 'teacher' });
 });
 
 // 강사 채점 수정 + 피드백
 routes.put('/attempts/:id/review', auth, teacherOnly, async (req, res) => {
-  const a = await req.db.get('SELECT * FROM attempts WHERE id = ?', int(req.params.id));
+  const a = await req.db.get('SELECT * FROM tk_attempts WHERE id = ?', int(req.params.id));
   if (!a || !(await linkOf(req.db, req.user.id, a.user_id))) throw new HttpError(404, '기록을 찾을 수 없습니다.');
   const data = parse(a.data);
   const scores = req.body.scores || {};
@@ -415,23 +415,23 @@ routes.put('/attempts/:id/review', auth, teacherOnly, async (req, res) => {
     else if (v !== undefined) x.teacher = Math.max(0, Math.min(3, Number(v)));
   });
   const { score, est } = summarize(data);
-  await req.db.run('UPDATE attempts SET data = ?, score = ?, est = ?, feedback = ?, reviewed_by = ? WHERE id = ?',
+  await req.db.run('UPDATE tk_attempts SET data = ?, score = ?, est = ?, feedback = ?, reviewed_by = ? WHERE id = ?',
     JSON.stringify(data), score, est, str(req.body.feedback, 5000), req.user.id, a.id);
   res.json({ ok: true, score, est });
 });
 
 routes.delete('/attempts/:id', auth, async (req, res) => {
-  const a = await req.db.get('SELECT * FROM attempts WHERE id = ?', int(req.params.id));
+  const a = await req.db.get('SELECT * FROM tk_attempts WHERE id = ?', int(req.params.id));
   if (!a) throw new HttpError(404, '기록을 찾을 수 없습니다.');
   const lvl = await viewLevel(req.db, req.user, a.user_id);
   if (lvl !== 'self' && lvl !== 'teacher') throw new HttpError(403, '삭제할 수 없습니다.');
-  await req.db.run('DELETE FROM attempts WHERE id = ?', a.id);
+  await req.db.run('DELETE FROM tk_attempts WHERE id = ?', a.id);
   res.json({ ok: true });
 });
 
 // ---------- 진행 상황 (본인 / 강사 / 친구) ----------
 async function progressOf(db, userId) {
-  const rows = await db.all('SELECT * FROM attempts WHERE user_id = ? ORDER BY id DESC LIMIT 600', userId);
+  const rows = await db.all('SELECT * FROM tk_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 600', userId);
   const partScores = { 1: [], 2: [], 3: [], 4: [], 5: [] };
   const practiceDone = { 1: new Set(), 2: new Set(), 3: new Set(), 4: new Set(), 5: new Set() };
   const practiceCount = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
@@ -479,7 +479,7 @@ routes.get('/progress/:userId', auth, async (req, res) => {
   const targetId = req.params.userId === 'me' ? req.user.id : int(req.params.userId);
   const lvl = await viewLevel(req.db, req.user, targetId);
   if (!lvl) throw new HttpError(403, '진행 상황을 볼 수 없습니다. 친구 또는 담당 강사만 볼 수 있어요.');
-  const target = await req.db.get('SELECT * FROM users WHERE id = ?', targetId);
+  const target = await req.db.get('SELECT * FROM tk_users WHERE id = ?', targetId);
   const p = await progressOf(req.db, targetId);
   if (lvl === 'friend') { delete p.topMistakes; }
   const keys = target.role === 'student' ? await releasedKeys(req.db, targetId) : new Set();
@@ -491,7 +491,7 @@ routes.get('/weak-words', auth, async (req, res) => {
   const sid = req.query.student ? int(req.query.student) : req.user.id;
   const lvl = await viewLevel(req.db, req.user, sid);
   if (lvl !== 'self' && lvl !== 'teacher') throw new HttpError(403, '볼 수 없습니다.');
-  res.json({ words: await req.db.all('SELECT * FROM weak_words WHERE student_id = ? ORDER BY created_at DESC', sid) });
+  res.json({ words: await req.db.all('SELECT * FROM tk_weak_words WHERE student_id = ? ORDER BY created_at DESC', sid) });
 });
 
 routes.post('/weak-words', auth, async (req, res) => {
@@ -500,11 +500,11 @@ routes.post('/weak-words', auth, async (req, res) => {
   if (lvl !== 'self' && lvl !== 'teacher') throw new HttpError(403, '추가할 수 없습니다.');
   const words = str(req.body.word, 2000).split(/[,\n]/).map((w) => w.trim()).filter(Boolean).slice(0, 50);
   if (!words.length) throw new HttpError(400, '단어를 입력하세요.');
-  const existing = new Set((await req.db.all('SELECT word FROM weak_words WHERE student_id = ?', sid)).map((r) => r.word.toLowerCase()));
+  const existing = new Set((await req.db.all('SELECT word FROM tk_weak_words WHERE student_id = ?', sid)).map((r) => r.word.toLowerCase()));
   let added = 0;
   for (const w of words) {
     if (existing.has(w.toLowerCase())) continue;
-    await req.db.run('INSERT INTO weak_words (student_id, word, note, added_by) VALUES (?, ?, ?, ?)', sid, w.slice(0, 60), str(req.body.note, 300), req.user.id);
+    await req.db.run('INSERT INTO tk_weak_words (student_id, word, note, added_by) VALUES (?, ?, ?, ?)', sid, w.slice(0, 60), str(req.body.note, 300), req.user.id);
     existing.add(w.toLowerCase());
     added++;
   }
@@ -512,22 +512,22 @@ routes.post('/weak-words', auth, async (req, res) => {
 });
 
 routes.delete('/weak-words/:id', auth, async (req, res) => {
-  const w = await req.db.get('SELECT * FROM weak_words WHERE id = ?', int(req.params.id));
+  const w = await req.db.get('SELECT * FROM tk_weak_words WHERE id = ?', int(req.params.id));
   if (!w) throw new HttpError(404, '단어를 찾을 수 없습니다.');
   const lvl = await viewLevel(req.db, req.user, w.student_id);
   if (lvl !== 'self' && lvl !== 'teacher') throw new HttpError(403, '삭제할 수 없습니다.');
-  await req.db.run('DELETE FROM weak_words WHERE id = ?', w.id);
+  await req.db.run('DELETE FROM tk_weak_words WHERE id = ?', w.id);
   res.json({ ok: true });
 });
 
 // ---------- 답안 템플릿 / 전략 ----------
 routes.get('/templates', auth, async (req, res) => {
-  const mine = await req.db.all('SELECT * FROM templates WHERE user_id = ? ORDER BY part, updated_at DESC', req.user.id);
+  const mine = await req.db.all('SELECT * FROM tk_templates WHERE user_id = ? ORDER BY part, updated_at DESC', req.user.id);
   const shared = req.user.role === 'student'
     ? await req.db.all(`
-        SELECT t.*, u.name AS author FROM templates t
-        JOIN links l ON l.teacher_id = t.user_id AND l.student_id = ? AND l.status = 'accepted'
-        JOIN users u ON u.id = t.user_id
+        SELECT t.*, u.name AS author FROM tk_templates t
+        JOIN tk_links l ON l.teacher_id = t.user_id AND l.student_id = ? AND l.status = 'accepted'
+        JOIN tk_users u ON u.id = t.user_id
         WHERE t.shared = 1 ORDER BY t.part, t.updated_at DESC`, req.user.id)
     : [];
   res.json({ mine, shared, strategies, parts: PARTS });
@@ -538,23 +538,23 @@ routes.post('/templates', auth, async (req, res) => {
   if (part < 1 || part > 5) throw new HttpError(400, '파트를 선택하세요.');
   const title = str(req.body.title, 100).trim() || '내 템플릿';
   const row = await req.db.get(
-    'INSERT INTO templates (user_id, part, title, body, shared) VALUES (?, ?, ?, ?, ?) RETURNING *',
+    'INSERT INTO tk_templates (user_id, part, title, body, shared) VALUES (?, ?, ?, ?, ?) RETURNING *',
     req.user.id, part, title, str(req.body.body, 10000), req.user.role === 'teacher' && req.body.shared ? 1 : 0);
   res.json({ template: row });
 });
 
 routes.put('/templates/:id', auth, async (req, res) => {
-  const t = await req.db.get('SELECT * FROM templates WHERE id = ? AND user_id = ?', int(req.params.id), req.user.id);
+  const t = await req.db.get('SELECT * FROM tk_templates WHERE id = ? AND user_id = ?', int(req.params.id), req.user.id);
   if (!t) throw new HttpError(404, '템플릿을 찾을 수 없습니다.');
   const part = int(req.body.part) || t.part;
-  await req.db.run('UPDATE templates SET part = ?, title = ?, body = ?, shared = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+  await req.db.run('UPDATE tk_templates SET part = ?, title = ?, body = ?, shared = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
     Math.min(5, Math.max(1, part)), str(req.body.title ?? t.title, 100).trim() || t.title, str(req.body.body ?? t.body, 10000),
     req.user.role === 'teacher' && (req.body.shared ?? t.shared) ? 1 : 0, t.id);
   res.json({ ok: true });
 });
 
 routes.delete('/templates/:id', auth, async (req, res) => {
-  await req.db.run('DELETE FROM templates WHERE id = ? AND user_id = ?', int(req.params.id), req.user.id);
+  await req.db.run('DELETE FROM tk_templates WHERE id = ? AND user_id = ?', int(req.params.id), req.user.id);
   res.json({ ok: true });
 });
 

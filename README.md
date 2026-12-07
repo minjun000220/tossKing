@@ -36,7 +36,7 @@ opicclass 와 같은 방식입니다. Vercel은 서버리스라 **Postgres 데�
 4. **Deployments → Redeploy** (환경 변수는 다시 배포해야 적용됩니다).
 5. `/api/health` → `{"ok":true,"db":"postgres"}`, `/api/config` → `{"aiGrading":true,...}` 이면 성공.
 
-테이블은 첫 요청 때 자동으로 만들어집니다.
+테이블은 첫 요청 때 자동으로 만들어집니다. TossKing 테이블은 모두 `tk_` 로 시작하므로, 다른 앱(opicclass 등)과 같은 데이터베이스를 쓰더라도 회원·학생 연결이 섞이지 않습니다. 그래도 **앱마다 데이터베이스를 따로 만드는 것을 권장**합니다.
 
 ## 로컬 실행
 

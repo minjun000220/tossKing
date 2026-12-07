@@ -12,7 +12,7 @@ export const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL
 export const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
 
 const PG_SCHEMA = `
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS tk_users (
   id SERIAL PRIMARY KEY,
   role TEXT NOT NULL CHECK (role IN ('teacher','student')),
   username TEXT NOT NULL,
@@ -20,13 +20,13 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
+CREATE UNIQUE INDEX IF NOT EXISTS tk_users_username_lower ON tk_users (lower(username));
 
 -- 강사-학생 연결 (학생이 강사 아이디로 요청 → 강사 수락)
-CREATE TABLE IF NOT EXISTS links (
+CREATE TABLE IF NOT EXISTS tk_links (
   id SERIAL PRIMARY KEY,
-  teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  teacher_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
+  student_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
   message TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -35,30 +35,30 @@ CREATE TABLE IF NOT EXISTS links (
 );
 
 -- 학생끼리 친구 (진행 상황 공유)
-CREATE TABLE IF NOT EXISTS friends (
+CREATE TABLE IF NOT EXISTS tk_friends (
   id SERIAL PRIMARY KEY,
-  requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  addressee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requester_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
+  addressee_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (requester_id, addressee_id)
 );
 
 -- 강사가 공개한 자료. link_id = 0 이면 내 학생 전체, 아니면 해당 학생만
-CREATE TABLE IF NOT EXISTS releases (
+CREATE TABLE IF NOT EXISTS tk_releases (
   id SERIAL PRIMARY KEY,
-  teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  teacher_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
   link_id INTEGER NOT NULL DEFAULT 0,
   item_key TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (teacher_id, link_id, item_key)
 );
-CREATE INDEX IF NOT EXISTS idx_releases_teacher ON releases(teacher_id);
+CREATE INDEX IF NOT EXISTS tk_idx_releases_teacher ON tk_releases(teacher_id);
 
 -- 연습/모의고사/단어 기록. data 는 JSON (문항별 자동 점수, 강사 점수, 받아쓰기, 발음 오류)
-CREATE TABLE IF NOT EXISTS attempts (
+CREATE TABLE IF NOT EXISTS tk_attempts (
   id SERIAL PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   part INTEGER NOT NULL DEFAULT 0,
   item_key TEXT NOT NULL DEFAULT '',
@@ -70,12 +70,12 @@ CREATE TABLE IF NOT EXISTS attempts (
   reviewed_by INTEGER,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_attempts_user ON attempts(user_id);
+CREATE INDEX IF NOT EXISTS tk_idx_attempts_user ON tk_attempts(user_id);
 
 -- 파트별 답안 템플릿 / 전략 (강사 것은 shared=1 이면 내 학생에게 보임)
-CREATE TABLE IF NOT EXISTS templates (
+CREATE TABLE IF NOT EXISTS tk_templates (
   id SERIAL PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
   part INTEGER NOT NULL,
   title TEXT NOT NULL,
   body TEXT NOT NULL DEFAULT '',
@@ -83,22 +83,22 @@ CREATE TABLE IF NOT EXISTS templates (
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_templates_user ON templates(user_id);
+CREATE INDEX IF NOT EXISTS tk_idx_templates_user ON tk_templates(user_id);
 
 -- 학생 약점 단어 (강사가 추가 / 학생이 직접 추가)
-CREATE TABLE IF NOT EXISTS weak_words (
+CREATE TABLE IF NOT EXISTS tk_weak_words (
   id SERIAL PRIMARY KEY,
-  student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  student_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
   word TEXT NOT NULL,
   note TEXT NOT NULL DEFAULT '',
   added_by INTEGER NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_weak_student ON weak_words(student_id);
+CREATE INDEX IF NOT EXISTS tk_idx_weak_student ON tk_weak_words(student_id);
 
 -- Part 2 사진을 강사가 실제 사진 URL로 바꾸기
-CREATE TABLE IF NOT EXISTS overrides (
-  teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS tk_overrides (
+  teacher_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
   item_key TEXT NOT NULL,
   image_url TEXT NOT NULL,
   PRIMARY KEY (teacher_id, item_key)
