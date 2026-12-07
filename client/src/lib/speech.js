@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react';
+
+// ---------- TTS (브라우저 내장 Web Speech API) ----------
+const LS_RATE = 'tk.rate';
+const LS_VOICE = 'tk.voice';
+
+export const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+function englishVoices() {
+  if (!ttsSupported) return [];
+  const all = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
+  const score = (v) => (/en[-_]US/i.test(v.lang) ? 0 : 1) + (/google|natural|neural|samantha|aria|jenny/i.test(v.name) ? 0 : 0.5);
+  return all.sort((a, b) => score(a) - score(b));
+}
+
+const listeners = new Set();
+let settings = {
+  rate: Number(typeof localStorage !== 'undefined' && localStorage.getItem(LS_RATE)) || 1,
+  voiceURI: (typeof localStorage !== 'undefined' && localStorage.getItem(LS_VOICE)) || '',
+};
+function setSettings(patch) {
+  settings = { ...settings, ...patch };
+  localStorage.setItem(LS_RATE, String(settings.rate));
+  localStorage.setItem(LS_VOICE, settings.voiceURI);
+  listeners.forEach((l) => l(settings));
+}
+
+export function useSpeechSettings() {
+  const [s, setS] = useState(settings);
+  const [voices, setVoices] = useState(englishVoices);
+  useEffect(() => {
+    listeners.add(setS);
+    const upd = () => setVoices(englishVoices());
+    if (ttsSupported) { speechSynthesis.addEventListener('voiceschanged', upd); upd(); }
+    return () => {
+      listeners.delete(setS);
+      if (ttsSupported) speechSynthesis.removeEventListener('voiceschanged', upd);
+    };
+  }, []);
+  return { ...s, voices, setRate: (rate) => setSettings({ rate }), setVoice: (voiceURI) => setSettings({ voiceURI }) };
+}
+
+// 텍스트를 읽는다. Promise 는 다 읽거나 취소되면 끝난다.
+export function speak(text, { rate } = {}) {
+  return new Promise((resolve) => {
+    if (!ttsSupported || !text) return resolve(false);
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = rate || settings.rate;
+    const voice = englishVoices().find((v) => v.voiceURI === settings.voiceURI) || englishVoices()[0];
+    if (voice) u.voice = voice;
+    let done = false;
+    const fin = (ok) => { if (!done) { done = true; resolve(ok); } };
+    u.onend = () => fin(true);
+    u.onerror = () => fin(false);
+    // 아주 긴 글에서 onend 가 안 오는 브라우저 대비
+    setTimeout(() => fin(false), 2000 + text.length * 120);
+    setTimeout(() => speechSynthesis.speak(u), 60);
+  });
+}
+export const stopSpeaking = () => ttsSupported && speechSynthesis.cancel();
+
+// ---------- 효과음 ----------
+let actx = null;
+export function beep(freq = 880, ms = 350) {
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator();
+    const g = actx.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.15, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + ms / 1000);
+    o.connect(g).connect(actx.destination);
+    o.start();
+    o.stop(actx.currentTime + ms / 1000);
+  } catch { /* 소리 없이 진행 */ }
+}
+
+// ---------- 음성 인식 + 녹음 ----------
+const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+export const srSupported = !!SR;
+export const recSupported = typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
+
+let stream = null;
+export async function getMic() {
+  if (stream && stream.getTracks().some((t) => t.readyState === 'live')) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  return stream;
+}
+export function releaseMic() {
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+}
+
+// 답변 하나를 녹음하면서 받아쓴다. stop() → { transcript, audioUrl, duration }
+export async function startCapture() {
+  const started = Date.now();
+  let recorder = null;
+  const chunks = [];
+  if (recSupported) {
+    try {
+      const s = await getMic();
+      recorder = new MediaRecorder(s);
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.start();
+    } catch { recorder = null; }
+  }
+
+  const finals = [];
+  let interim = '';
+  let active = true;
+  let rec = null;
+  let ended = Promise.resolve();
+  const startRec = () => {
+    if (!SR || !active) return;
+    rec = new SR();
+    rec.lang = 'en-US';
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let resolveEnd;
+    ended = new Promise((r) => { resolveEnd = r; });
+    rec.onresult = (e) => {
+      interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) finals.push(r[0].transcript.trim());
+        else interim += r[0].transcript;
+      }
+      capture.onUpdate?.([...finals, interim].join(' ').trim());
+    };
+    rec.onerror = (e) => { if (e.error === 'not-allowed') active = false; };
+    rec.onend = () => {
+      if (interim.trim()) { finals.push(interim.trim()); interim = ''; }
+      resolveEnd();
+      // 크롬은 말을 잠깐 멈추면 인식을 끝내므로 녹음 중이면 다시 시작
+      if (active) setTimeout(startRec, 50);
+    };
+    try { rec.start(); } catch { resolveEnd(); }
+  };
+  startRec();
+
+  const capture = {
+    onUpdate: null,
+    async stop() {
+      active = false;
+      try { rec?.stop(); } catch { /* ignore */ }
+      const audio = recorder
+        ? new Promise((resolve) => {
+          recorder.onstop = () => resolve(URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })));
+          try { recorder.stop(); } catch { resolve(null); }
+        })
+        : Promise.resolve(null);
+      await Promise.race([ended, new Promise((r) => setTimeout(r, 1500))]);
+      if (interim.trim()) finals.push(interim.trim());
+      return { transcript: finals.join(' ').replace(/\s+/g, ' ').trim(), audioUrl: await audio, duration: (Date.now() - started) / 1000 };
+    },
+  };
+  return capture;
+}
+
+// 단어 하나 인식 (발음 연습용). 후보 여러 개를 돌려준다.
+export function recognizeOnce({ timeout = 5000 } = {}) {
+  return new Promise((resolve) => {
+    if (!SR) return resolve(null);
+    const r = new SR();
+    r.lang = 'en-US';
+    r.continuous = false;
+    r.interimResults = false;
+    r.maxAlternatives = 5;
+    let out = [];
+    const t = setTimeout(() => { try { r.stop(); } catch { /* */ } }, timeout);
+    r.onresult = (e) => { out = Array.from(e.results[0]).map((a) => a.transcript.trim()); };
+    r.onerror = () => {};
+    r.onend = () => { clearTimeout(t); resolve(out); };
+    try { r.start(); } catch { resolve(null); }
+  });
+}
