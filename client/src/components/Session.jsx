@@ -6,6 +6,7 @@ import { buildItems } from '../lib/scoring.js';
 import QuestionRunner from './QuestionRunner.jsx';
 import InfoTable from './InfoTable.jsx';
 import ResultView from './ResultView.jsx';
+import QuestionPreview from './QuestionPreview.jsx';
 import { useAuth } from '../App.jsx';
 
 // 연습/모의고사 공통 진행: 시작 → (Part 4 정보 읽기 45초) → 문항들 → 채점(AI 또는 자체) → 결과 저장
@@ -18,6 +19,7 @@ export default function Session({ questions, kind, itemKey, title, part, default
   const [left, setLeft] = useState(0);
   const [micErr, setMicErr] = useState('');
   const [res, setRes] = useState(null);
+  const [preview, setPreview] = useState(true);
   const timer = useRef(null);
   const ansRef = useRef([]);
 
@@ -111,6 +113,11 @@ export default function Session({ questions, kind, itemKey, title, part, default
         </p>
         {micErr && <p className="error">{micErr}</p>}
         <div className="row"><button className="btn primary" onClick={begin}>🎙️ 시작하기</button></div>
+        <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line-2)', paddingTop: 16 }}>
+          <h3>📄 문제 {questions.length > 1 ? `(${questions.length}문항)` : ''}</h3>
+          <button className="btn ghost xs" onClick={() => setPreview(!preview)}>{preview ? '문제 숨기기 (실전처럼 풀기)' : '문제 보기'}</button>
+        </div>
+        {preview && <QuestionPreview questions={questions} editable={user.role === 'teacher'} />}
       </div>
     );
   }
