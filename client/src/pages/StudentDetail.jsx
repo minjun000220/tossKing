@@ -4,9 +4,11 @@ import { api } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
 import ProgressView from '../components/ProgressView.jsx';
 import { Loading, fmtDate, Pts } from '../components/ui.jsx';
+import { useAuth } from '../App.jsx';
 
 export default function StudentDetail() {
   const { id } = useParams();
+  const { user } = useAuth();
   const prog = useData(`/api/progress/${id}`);
   const weak = useData(`/api/weak-words?student=${id}`);
   const [word, setWord] = useState('');
@@ -24,7 +26,7 @@ export default function StudentDetail() {
 
   return (
     <div className="page">
-      <Link className="back" to="/">← 내 학생</Link>
+      <Link className="back" to="/">{user.admin ? '← 관리자' : '← 내 학생'}</Link>
       <div className="page-head">
         <div><h1>{p.user.name} <small className="muted" style={{ fontSize: 15 }}>@{p.user.username}</small></h1><p className="muted">공개된 자료 {p.released}개</p></div>
       </div>

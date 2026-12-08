@@ -17,6 +17,7 @@ import ProgressPage from './pages/ProgressPage.jsx';
 import Release from './pages/Release.jsx';
 import StudentDetail from './pages/StudentDetail.jsx';
 import AttemptPage from './pages/AttemptPage.jsx';
+import AdminHome from './pages/AdminHome.jsx';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -50,7 +51,7 @@ export default function App() {
         ) : (
           <>
             <Route element={<Layout />}>
-              <Route path="/" element={user.role === 'teacher' ? <TeacherHome /> : <StudentHome />} />
+              <Route path="/" element={user.admin ? <AdminHome /> : user.role === 'teacher' ? <TeacherHome /> : <StudentHome />} />
               <Route path="/mocks" element={<Mocks />} />
               <Route path="/mocks/:n" element={<ItemRun type="mock" />} />
               <Route path="/practice" element={<Practice />} />

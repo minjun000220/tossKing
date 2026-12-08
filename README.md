@@ -65,6 +65,7 @@ npm run dev:client   # Vite :5173 (/api 를 :3000 으로 프록시)
 | `JWT_SECRET` | 로그인 토큰 서명 키 (권장) |
 | `OPENAI_API_KEY` | 있으면 AI 채점, 없으면 자체 채점 (`OPEN_AI_KEY` 도 인식) |
 | `OPENAI_MODEL` | AI 채점 모델 (기본 `gpt-4o-mini`) |
+| `ADMIN_PASSWORD` | (선택) 최고 관리자(`minjun0220`) 비밀번호를 이 값으로 재설정 |
 | `OPENAI_BASE_URL` | OpenAI 호환 API 주소 (기본 `https://api.openai.com/v1`) |
 
 ## 구조

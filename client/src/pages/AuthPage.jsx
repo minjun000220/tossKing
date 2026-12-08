@@ -12,6 +12,7 @@ export default function AuthPage({ mode }) {
   const [form, setForm] = useState({ role: 'student', username: '', password: '', name: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   const submit = async (e) => {
@@ -20,6 +21,7 @@ export default function AuthPage({ mode }) {
     setBusy(true);
     try {
       const d = await api.post(signup ? '/api/auth/signup' : '/api/auth/login', form);
+      if (d.pending) { setPending(true); return; }
       setUser(d.user);
       nav('/');
     } catch (err) {
@@ -43,6 +45,13 @@ export default function AuthPage({ mode }) {
         </ul>
         <div className="auth-install"><InstallApp className="btn soft" /></div>
       </div>
+      {pending ? (
+        <div className="auth-card">
+          <h2>가입 신청 완료 ⏳</h2>
+          <p>강사 계정은 <b>관리자 승인</b> 후에 사용할 수 있어요. 승인되면 아이디 <b>{form.username}</b>로 로그인하세요.</p>
+          <Link className="btn primary block" to="/login">로그인 화면으로</Link>
+        </div>
+      ) : (
       <form className="auth-card" onSubmit={submit}>
         <h2>{signup ? '계정 만들기' : '로그인'}</h2>
         {signup && (
@@ -52,6 +61,7 @@ export default function AuthPage({ mode }) {
             ))}
           </div>
         )}
+        {signup && form.role === 'teacher' && <p className="muted small">강사 계정은 관리자가 승인한 뒤에 로그인할 수 있어요.</p>}
         {signup && (
           <label>이름<input value={form.name} onChange={set('name')} placeholder="홍길동" required /></label>
         )}
@@ -63,6 +73,7 @@ export default function AuthPage({ mode }) {
           {signup ? <>이미 계정이 있나요? <Link to="/login">로그인</Link></> : <>처음이신가요? <Link to="/signup">회원가입</Link></>}<br /><Link to="/" className="small">← 시작 페이지로</Link>
         </p>
       </form>
+      )}
     </div>
   );
 }

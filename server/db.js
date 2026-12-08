@@ -7,6 +7,7 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
+import bcrypt from 'bcryptjs';
 
 export const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 export const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
@@ -109,6 +110,30 @@ const SQLITE_SCHEMA = PG_SCHEMA
   .replace(/SERIAL PRIMARY KEY/g, 'INTEGER PRIMARY KEY AUTOINCREMENT')
   .replace(/TIMESTAMPTZ/g, 'TEXT');
 
+// 최고 관리자 계정. 비밀번호는 평문 대신 bcrypt 해시로만 둔다 (ADMIN_PASSWORD 환경변수로 바꿀 수 있음).
+// 처음 한 번만 만들어지고, 이후 관리자 화면에서 비밀번호를 바꾸면 그 값이 유지된다.
+export const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'minjun0220';
+const ADMIN_HASH = '$2a$12$qyg07FCXq3rvPpPu2UeXu.fefnZGnX3Kxe3FVICIQCqT6qQRQwQ5q';
+
+// 기존 DB 에 새 컬럼 추가 + 관리자 계정 준비
+//  - approved: 강사 가입 승인 여부 (기존 회원은 1 = 승인된 것으로 둔다)
+//  - is_admin: 최고 관리자
+async function migrate(q, hasColumn) {
+  // 서버리스에서 동시에 여러 인스턴스가 시작돼도 안전하도록 실패는 무시하고 다시 확인한다
+  for (const [col, def] of [['approved', 1], ['is_admin', 0]]) {
+    if (!(await hasColumn(col))) await q.run(`ALTER TABLE tk_users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT ${def}`).catch(() => {});
+  }
+  const admin = await q.get('SELECT * FROM tk_users WHERE lower(username) = lower(?)', ADMIN_USERNAME);
+  const hash = process.env.ADMIN_PASSWORD ? await bcrypt.hash(process.env.ADMIN_PASSWORD, 10) : ADMIN_HASH;
+  if (!admin) {
+    await q.run("INSERT INTO tk_users (role, username, password_hash, name, approved, is_admin) VALUES ('teacher', ?, ?, ?, 1, 1) ON CONFLICT DO NOTHING", ADMIN_USERNAME, hash, '관리자');
+  } else if (!admin.is_admin) {
+    await q.run("UPDATE tk_users SET role = 'teacher', is_admin = 1, approved = 1, password_hash = ? WHERE id = ?", hash, admin.id);
+  } else if (process.env.ADMIN_PASSWORD && !(await bcrypt.compare(process.env.ADMIN_PASSWORD, admin.password_hash))) {
+    await q.run('UPDATE tk_users SET password_hash = ? WHERE id = ?', hash, admin.id);
+  }
+}
+
 function toPg(sql) {
   let i = 0;
   return sql.replace(/\?/g, () => `$${++i}`);
@@ -128,6 +153,8 @@ async function makePg() {
     run: async (sql, ...p) => ({ changes: (await client.query(toPg(sql), p)).rowCount }),
   });
   await pool.query(PG_SCHEMA);
+  await migrate(wrap(pool), async (c) => !!(await pool.query(
+    "SELECT 1 FROM information_schema.columns WHERE table_name = 'tk_users' AND column_name = $1", [c])).rowCount);
   return {
     ...wrap(pool),
     kind: 'postgres',
@@ -159,6 +186,7 @@ async function makeSqlite() {
     get: async (sql, ...p) => raw.prepare(sql).get(...p),
     run: async (sql, ...p) => ({ changes: Number(raw.prepare(sql).run(...p).changes) }),
   };
+  await migrate(q, async (c) => raw.prepare('PRAGMA table_info(tk_users)').all().some((r) => r.name === c));
   return {
     ...q,
     kind: 'sqlite',

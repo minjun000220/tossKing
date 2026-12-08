@@ -56,7 +56,7 @@ app.use('/api', async (req, res, next) => {
   }
 });
 
-const publicUser = (u) => u && { id: u.id, role: u.role, username: u.username, name: u.name };
+const publicUser = (u) => u && { id: u.id, role: u.role, username: u.username, name: u.name, admin: !!u.is_admin };
 const str = (v, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : '');
 const int = (v) => Number.parseInt(v, 10) || 0;
 const parse = (s) => { try { return JSON.parse(s); } catch { return {}; } };
@@ -81,7 +81,12 @@ async function currentUser(req) {
 async function auth(req, _res, next) {
   const user = await currentUser(req);
   if (!user) throw new HttpError(401, '로그인이 필요합니다.');
+  if (!user.approved) throw new HttpError(403, '관리자 승인을 기다리는 중입니다.');
   req.user = user;
+  next();
+}
+function adminOnly(req, _res, next) {
+  if (!req.user.is_admin) throw new HttpError(403, '관리자만 할 수 있습니다.');
   next();
 }
 function teacherOnly(req, _res, next) {
@@ -115,6 +120,7 @@ async function areFriends(db, a, b) {
 // 진행 상황을 볼 수 있는가: 본인 / 연결된 강사 / 친구
 async function viewLevel(db, viewer, targetId) {
   if (viewer.id === targetId) return 'self';
+  if (viewer.is_admin) return 'teacher'; // 관리자는 모든 강사·학생을 담당 강사처럼 볼 수 있다
   if (viewer.role === 'teacher' && (await linkOf(db, viewer.id, targetId))) return 'teacher';
   if (await areFriends(db, viewer.id, targetId)) return 'friend';
   return null;
@@ -143,8 +149,11 @@ routes.post('/auth/signup', async (req, res) => {
     throw new HttpError(409, '이미 사용 중인 아이디입니다.');
   }
   const hash = await bcrypt.hash(password, 10);
+  // 강사는 관리자 승인 후에 로그인할 수 있다. 학생은 바로 가입.
+  const approved = role === 'teacher' ? 0 : 1;
   const user = await req.db.get(
-    'INSERT INTO tk_users (role, username, password_hash, name) VALUES (?, ?, ?, ?) RETURNING *', role, username, hash, name);
+    'INSERT INTO tk_users (role, username, password_hash, name, approved) VALUES (?, ?, ?, ?, ?) RETURNING *', role, username, hash, name, approved);
+  if (!approved) return res.json({ pending: true });
   setSession(req, res, user);
   res.json({ user: publicUser(user) });
 });
@@ -154,6 +163,7 @@ routes.post('/auth/login', async (req, res) => {
   if (!user || !(await bcrypt.compare(str(req.body.password, 200), user.password_hash))) {
     throw new HttpError(401, '아이디 또는 비밀번호가 올바르지 않습니다.');
   }
+  if (!user.approved) throw new HttpError(403, '관리자 승인을 기다리는 중입니다. 승인되면 로그인할 수 있어요.');
   setSession(req, res, user);
   res.json({ user: publicUser(user) });
 });
@@ -164,7 +174,68 @@ routes.post('/auth/logout', async (_req, res) => {
 });
 
 routes.get('/auth/me', async (req, res) => {
-  res.json({ user: publicUser(await currentUser(req)) || null });
+  const u = await currentUser(req);
+  res.json({ user: u && u.approved ? publicUser(u) : null });
+});
+
+// ---------- 최고 관리자 ----------
+routes.get('/admin/overview', auth, adminOnly, async (req, res) => {
+  const users = await req.db.all(`
+    SELECT u.id, u.role, u.username, u.name, u.approved, u.is_admin, u.created_at,
+      CAST((SELECT COUNT(*) FROM tk_attempts a WHERE a.user_id = u.id AND a.kind <> 'word') AS INTEGER) AS attempt_count,
+      (SELECT MAX(a.created_at) FROM tk_attempts a WHERE a.user_id = u.id) AS last_at
+    FROM tk_users u ORDER BY u.created_at DESC`);
+  const links = await req.db.all("SELECT id, teacher_id, student_id, status FROM tk_links WHERE status <> 'rejected'");
+  const byId = Object.fromEntries(users.map((u) => [u.id, u]));
+  const teachers = users.filter((u) => u.role === 'teacher' && !u.is_admin).map((t) => ({
+    ...t,
+    students: links.filter((l) => l.teacher_id === t.id && byId[l.student_id]).map((l) => ({ ...byId[l.student_id], link_status: l.status })),
+  }));
+  const linked = new Set(links.filter((l) => l.status === 'accepted').map((l) => l.student_id));
+  const students = users.filter((u) => u.role === 'student').map((s) => ({
+    ...s,
+    linked: linked.has(s.id),
+    teachers: links.filter((l) => l.student_id === s.id && byId[l.teacher_id]).map((l) => ({ name: byId[l.teacher_id].name, username: byId[l.teacher_id].username, status: l.status })),
+  }));
+  res.json({
+    pending: teachers.filter((t) => !t.approved),
+    teachers: teachers.filter((t) => t.approved),
+    students,
+  });
+});
+
+routes.post('/admin/users/:id/approve', auth, adminOnly, async (req, res) => {
+  const r = await req.db.run("UPDATE tk_users SET approved = 1 WHERE id = ? AND role = 'teacher'", int(req.params.id));
+  if (!r.changes) throw new HttpError(404, '계정을 찾을 수 없습니다.');
+  res.json({ ok: true });
+});
+
+// 강사/학생 계정 삭제 (관련 기록은 함께 지워진다)
+routes.delete('/admin/users/:id', auth, adminOnly, async (req, res) => {
+  const u = await req.db.get('SELECT * FROM tk_users WHERE id = ?', int(req.params.id));
+  if (!u) throw new HttpError(404, '계정을 찾을 수 없습니다.');
+  if (u.is_admin) throw new HttpError(400, '관리자 계정은 삭제할 수 없습니다.');
+  await req.db.tx(async (q) => {
+    await q.run('DELETE FROM tk_releases WHERE link_id IN (SELECT id FROM tk_links WHERE teacher_id = ? OR student_id = ?)', u.id, u.id);
+    await q.run('DELETE FROM tk_releases WHERE teacher_id = ?', u.id);
+    await q.run('DELETE FROM tk_links WHERE teacher_id = ? OR student_id = ?', u.id, u.id);
+    await q.run('DELETE FROM tk_friends WHERE requester_id = ? OR addressee_id = ?', u.id, u.id);
+    await q.run('DELETE FROM tk_attempts WHERE user_id = ?', u.id);
+    await q.run('DELETE FROM tk_templates WHERE user_id = ?', u.id);
+    await q.run('DELETE FROM tk_weak_words WHERE student_id = ? OR added_by = ?', u.id, u.id);
+    await q.run('DELETE FROM tk_overrides WHERE teacher_id = ?', u.id);
+    await q.run('DELETE FROM tk_users WHERE id = ?', u.id);
+  });
+  res.json({ ok: true });
+});
+
+routes.post('/auth/password', auth, async (req, res) => {
+  const cur = str(req.body.current, 200);
+  const next = str(req.body.password, 200);
+  if (!(await bcrypt.compare(cur, req.user.password_hash))) throw new HttpError(400, '현재 비밀번호가 올바르지 않습니다.');
+  if (next.length < 6) throw new HttpError(400, '새 비밀번호는 6자 이상이어야 합니다.');
+  await req.db.run('UPDATE tk_users SET password_hash = ? WHERE id = ?', await bcrypt.hash(next, 10), req.user.id);
+  res.json({ ok: true });
 });
 
 // ---------- 강사-학생 연결 ----------
@@ -187,7 +258,7 @@ routes.get('/links', auth, async (req, res) => {
 
 routes.post('/links', auth, async (req, res) => {
   if (req.user.role !== 'student') throw new HttpError(403, '학생 계정만 강사에게 요청할 수 있습니다.');
-  const teacher = await req.db.get("SELECT * FROM tk_users WHERE lower(username) = lower(?) AND role = 'teacher'", str(req.body.teacherUsername, 40).trim());
+  const teacher = await req.db.get("SELECT * FROM tk_users WHERE lower(username) = lower(?) AND role = 'teacher' AND approved = 1 AND is_admin = 0", str(req.body.teacherUsername, 40).trim());
   if (!teacher) throw new HttpError(404, '해당 아이디의 강사를 찾을 수 없습니다.');
   const existing = await req.db.get('SELECT * FROM tk_links WHERE teacher_id = ? AND student_id = ?', teacher.id, req.user.id);
   const message = str(req.body.message, 200);
@@ -411,7 +482,7 @@ routes.get('/attempts/:id', auth, async (req, res) => {
 // 강사 채점 수정 + 피드백
 routes.put('/attempts/:id/review', auth, teacherOnly, async (req, res) => {
   const a = await req.db.get('SELECT * FROM tk_attempts WHERE id = ?', int(req.params.id));
-  if (!a || !(await linkOf(req.db, req.user.id, a.user_id))) throw new HttpError(404, '기록을 찾을 수 없습니다.');
+  if (!a || !(req.user.is_admin || await linkOf(req.db, req.user.id, a.user_id))) throw new HttpError(404, '기록을 찾을 수 없습니다.');
   const data = parse(a.data);
   const scores = req.body.scores || {};
   (data.items || []).forEach((x, i) => {

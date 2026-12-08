@@ -6,7 +6,9 @@ import InstallApp from './InstallApp.jsx';
 export default function Layout() {
   const { user, logout } = useAuth();
   const teacher = user.role === 'teacher';
-  const links = teacher
+  const links = user.admin
+    ? [['/', '관리자'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습']]
+    : teacher
     ? [['/', '내 학생'], ['/release', '자료 공개'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습'], ['/templates', '답안 템플릿']]
     : [['/', '홈'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습'], ['/templates', '답안 템플릿'], ['/friends', '친구']];
   return (
@@ -18,7 +20,7 @@ export default function Layout() {
         </nav>
         <div className="topbar-right">
           <InstallApp className="btn soft sm install-btn" />
-          <span className={`role-pill ${user.role}`}>{teacher ? '강사' : '학생'}</span>
+          <span className={`role-pill ${user.admin ? "admin" : user.role}`}>{user.admin ? '관리자' : teacher ? '강사' : '학생'}</span>
           <span className="me">{user.name} <small>@{user.username}</small></span>
           <button className="btn ghost sm" onClick={logout}>로그아웃</button>
         </div>
