@@ -4,7 +4,7 @@ couple sitting cafe table coffee
 chef cooking frying pan kitchen
 child playing sand beach umbrella
 man shopping cart supermarket
-teacher classroom students board
+teacher teaching students classroom
 woman walking sidewalk city street
 student reading book library table
 senior man watering flowers garden
@@ -24,8 +24,8 @@ woman shopping clothes store
 woman gardening planting gloves
 students science experiment classroom
 young man laptop bedroom
-woman suitcase taxi hotel
-business meeting conference room
+woman suitcase taxi
+business meeting team table
 construction workers hard hats site
 warehouse workers boxes
 doctor patient hospital
@@ -37,14 +37,14 @@ open office employees computers
 family picnic park blanket
 subway platform passengers
 scientists laboratory
-food truck street people
-people library computers
+food truck customers
+students studying library
 yoga class studio
 beach volleyball
 road workers repair street
 chefs restaurant kitchen busy
-salesperson smartphone customer store
-teacher world map classroom
+shop assistant customer smartphone
+geography lesson teacher map
 passport control airport queue
 nurse child vaccination clinic
 farmer picking apples ladder orchard
@@ -54,27 +54,27 @@ busy cafe customers laptops
 man fishing pier sunset
 busy intersection crosswalk pedestrians
 night market lanterns food stalls
-distribution center conveyor packages
+warehouse worker packages scanner
 conference speaker audience hall
 high rise construction cranes
 airport runway airplane terminal window
 japanese restaurant sushi chef
-container port cranes ship
+port worker containers
 hospital emergency room staff
 biotechnology laboratory researchers
-train station glass roof
+train station passengers platform suitcase
 modern office open plan windows
 outdoor festival ferris wheel park
 cooking show camera kitchen studio
-resort beach hotels umbrellas
+crowded beach tourists sunbathing
 supermarket crowded checkout
 university computer lab students
-cherry blossoms japanese garden bridge
-video conference meeting room screen
+people cherry blossom park walking
+video call meeting colleagues
 town square fountain musician
 delivery trucks loading dock
 wedding reception bride groom cake
-historic library bookshelves
-duty free shop airport
+student bookshelves library reading
+airport terminal passengers shops
 electrician ladder renovation house
 marathon runners spectators
