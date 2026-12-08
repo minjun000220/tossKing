@@ -105,7 +105,7 @@ export default function Session({ questions, kind, itemKey, title, part, default
           <button className={mode === 'exam' ? 'on' : ''} onClick={() => setMode('exam')}>실전 모드</button>
         </div>
         <p className="muted small">
-          {mode === 'practice' ? '연습 모드: 질문 글자를 보여 주고, 준비 시간 건너뛰기·답변 일찍 끝내기가 가능해요.' : '실전 모드: Part 3·4 질문은 듣기로만, 시간은 실제 시험과 똑같이 진행돼요.'}
+          {mode === 'practice' ? '연습 모드: 질문 글자를 보여 주고, 준비 시간 건너뛰기·답변 일찍 끝내기가 가능해요.' : '실전 모드: Part 4 질문은 듣기로만, 시간은 실제 시험과 똑같이 진행돼요.'}
         </p>
         <p className="small">
           {!srSupported && <span className="warn">이 브라우저는 음성 인식이 안 돼요. 크롬(Chrome) 또는 엣지를 권장합니다.</span>}

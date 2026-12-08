@@ -84,7 +84,7 @@ export default function Landing() {
         <h2>무엇을 할 수 있나요?</h2>
         <div className="feat">
           <div><span className="ic">📝</span><h3>모의고사 30회</h3><p>기초·중급·고급 10회씩. 실제 시험과 같은 11문항, 같은 준비·답변 시간으로 진행돼요.</p></div>
-          <div><span className="ic">🎯</span><h3>파트별 연습</h3><p>Part 1~5 각 20문제. 연습 모드에서는 질문을 보며, 실전 모드에서는 듣기로만.</p></div>
+          <div><span className="ic">🎯</span><h3>파트별 연습</h3><p>Part 1~5 각 20문제. 연습 모드에서는 질문을 보며, 실전 모드에서는 실제 시험처럼 Part 4 질문은 듣기로만.</p></div>
           <div><span className="ic">🔎</span><h3>Part 1 발음 자동 체크</h3><p>읽은 지문을 컴퓨터가 받아 적어, 어떤 단어를 무엇으로 들었는지 짚어 주고 교정 팁을 줘요.</p></div>
           <div><span className="ic">📊</span><h3>3점 만점 채점 + 예상 점수</h3><p>문항마다 0~3점으로 채점하고 200점 환산 예상 점수·등급(AL, IH, IM…)을 보여 줘요.</p></div>
           <div><span className="ic">🗣️</span><h3>약점 단어 발음 연습</h3><p>R/L, F/P, TH, 강세 단어 등 10개 단원. 강사가 학생별 약점 단어를 추가해 줘요.</p></div>

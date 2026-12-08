@@ -15,7 +15,7 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
   const cap = useRef(null);
   const alive = useRef(true);
   const timer = useRef(null);
-  const showQ = mode === 'practice' || q.part === 1 || q.part === 2 || q.part === 5;
+  const showQ = mode === 'practice' || q.part !== 4; // 실제 시험처럼 Part 4 질문만 듣기로만
 
   const clear = () => { clearInterval(timer.current); timer.current = null; };
   const countdown = (sec, next) => {
