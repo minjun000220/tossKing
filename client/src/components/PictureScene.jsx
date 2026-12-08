@@ -189,10 +189,10 @@ function Drawing({ q }) {
 
 export default function PictureScene({ q, editable, onChange }) {
   const [busy, setBusy] = useState(false);
-  const drawing = useMemo(() => <Drawing q={q} />, [q.scene, q.setting, q.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawing = useMemo(() => (q.photo ? null : <Drawing q={q} />), [q.scene, q.setting, q.key, q.photo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edit = async () => {
-    const url = prompt('실제 사진 이미지 주소(URL)를 입력하세요. 비우면 기본 그림으로 돌아갑니다.', q.image || '');
+    const url = prompt('실제 사진 이미지 주소(URL)를 입력하세요. 비우면 기본 사진으로 돌아갑니다.', q.image || '');
     if (url === null) return;
     setBusy(true);
     try {
@@ -203,7 +203,10 @@ export default function PictureScene({ q, editable, onChange }) {
 
   return (
     <div>
-      <div className="scene">{q.image ? <img src={q.image} alt="문제 사진" /> : drawing}</div>
+      <div className="scene">
+        {q.image || q.photo ? <img src={q.image || q.photo} alt="문제 사진" /> : drawing}
+        {!q.image && q.photo && q.credit && <span className="credit">Photo: {q.credit} / Pixabay</span>}
+      </div>
       {editable && q.key && (
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn ghost xs" onClick={edit} disabled={busy}>📷 실제 사진으로 바꾸기 (강사)</button>

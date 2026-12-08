@@ -1,3 +1,4 @@
+import PHOTOS from './part2-photos.js';
 // Part 2 (Q3-4) Describe a Picture
 // Each scene: [setting, emoji groups (space separated, rendered into an illustration), English description of the photo]
 // Instructors can override any picture with a real photo URL from the release page.
@@ -113,7 +114,12 @@ const samples = [
   'This picture was taken at an airport runway. In the background, one plane is taking off, while another is parked at a gate. In the foreground, a pilot and a flight attendant are walking toward the gate. Ground crew members are loading luggage onto the plane, and a fuel truck is parked beside it. It seems like a busy day at the airport.',
 ];
 
-const mk = (x, difficulty) => ({ setting: x[0], scene: x[1], description: x[2], difficulty });
+// 실제 사진 (Pixabay). 장면 번호(easy → medium → hard 순서) → { file, user, page }
+const ALL = [...easy, ...medium, ...hard];
+const mk = (x, difficulty) => {
+  const p = PHOTOS[ALL.indexOf(x)];
+  return { setting: x[0], scene: x[1], description: x[2], difficulty, ...(p ? { photo: `/photos/p2/${p.file}`, credit: p.user } : {}) };
+};
 const practiceSrc = [
   ...easy.slice(0, 7).map(x => mk(x, 'easy')),
   ...medium.slice(0, 7).map(x => mk(x, 'medium')),

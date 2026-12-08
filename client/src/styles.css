@@ -435,3 +435,4 @@ audio { width: 100%; max-width: 420px; height: 36px; }
 .admin-students { padding-left: 34px; }
 .admin-toggle { border: 0; background: none; font-size: 14px; color: var(--sub); width: 22px; cursor: pointer; }
 .avatar.sm { width: 30px; height: 30px; font-size: 13px; }
+.scene .credit { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: #fff; background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; }
