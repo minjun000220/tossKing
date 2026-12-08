@@ -76,7 +76,7 @@ export default function Landing() {
           <div><b>30회</b><span>난이도별 모의고사</span></div>
           <div><b>100+</b><span>파트별 연습 문제</span></div>
           <div><b>120</b><span>발음 집중 단어</span></div>
-          <div><b>0~3점</b><span>문항별 자동/AI 채점</span></div>
+          <div><b>0~3점</b><span>문항별 채점</span></div>
         </div>
       </section>
 

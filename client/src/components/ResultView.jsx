@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import CompareView from './CompareView.jsx';
-import { Pts, PART_NAMES, GraderBadge, EstimateBig } from './ui.jsx';
+import { Pts, PART_NAMES, EstimateBig } from './ui.jsx';
 import { estimateItems } from '../lib/scoring.js';
 
 // 채점 결과: 문항별 0~3점 + 예상 점수
@@ -20,12 +20,8 @@ export default function ResultView({ items, questions = [], audios = [], grader,
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <EstimateBig est={est} label={items.length > 3 ? '예상 점수' : '이 답변 수준의 예상 점수'} />
-          <div className="row"><GraderBadge grader={grader} />{items.some((x) => typeof x.teacher === 'number') && <span className="badge b-teacher">강사 채점 반영</span>}</div>
+          <div className="row">{items.some((x) => typeof x.teacher === 'number') && <span className="badge b-teacher">강사 채점 반영</span>}</div>
         </div>
-        <p className="muted small" style={{ marginTop: 12 }}>
-          문항별 3점 만점으로 채점하고, 실제 시험 구성(Q11 가중치 포함)으로 200점 환산했어요.
-          {grader === 'ai' ? ' AI가 받아쓴 답변을 기준으로 채점했어요.' : ' 음성 인식 결과를 기준으로 한 자체 채점이라 참고용입니다.'} 강사가 점수를 수정하면 그 점수가 반영됩니다.
-        </p>
       </div>
 
       {items.map((it, i) => {
@@ -54,12 +50,12 @@ export default function ResultView({ items, questions = [], audios = [], grader,
 
             {it.ai && (
               <div className="ai-box">
-                <b>🤖 AI 피드백</b>
+                <b>피드백</b>
                 <span>{it.ai.feedback}</span>
                 {it.ai.corrections?.filter((c) => c.wrong || c.better).map((c, k) => (
                   <span className="fix" key={k}><s>{c.wrong}</s> → <b>{c.better}</b></span>
                 ))}
-                {it.ai.better && <details><summary>AI 개선 답안 보기</summary><div className="sample" style={{ marginTop: 8 }}>{it.ai.better}</div></details>}
+                {it.ai.better && <details><summary>개선 답안 보기</summary><div className="sample" style={{ marginTop: 8 }}>{it.ai.better}</div></details>}
               </div>
             )}
 

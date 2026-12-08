@@ -37,7 +37,3 @@ export const fmtDate = (s) => {
 
 export const Loading = () => <div className="loading">불러오는 중…</div>;
 
-export function GraderBadge({ grader }) {
-  if (grader === 'ai') return <span className="badge b-ai">AI 채점</span>;
-  return <span className="badge b-auto">자체 채점</span>;
-}

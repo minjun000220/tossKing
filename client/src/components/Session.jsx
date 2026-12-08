@@ -108,8 +108,7 @@ export default function Session({ questions, kind, itemKey, title, part, default
           {mode === 'practice' ? '연습 모드: 질문 글자를 보여 주고, 준비 시간 건너뛰기·답변 일찍 끝내기가 가능해요.' : '실전 모드: Part 3·4 질문은 듣기로만, 시간은 실제 시험과 똑같이 진행돼요.'}
         </p>
         <p className="small">
-          {config?.aiGrading ? <span className="badge b-ai">AI 채점 사용 중</span> : <span className="badge b-auto">자체 채점</span>}
-          {!srSupported && <span className="warn"> · 이 브라우저는 음성 인식이 안 돼요. 크롬(Chrome) 또는 엣지를 권장합니다.</span>}
+          {!srSupported && <span className="warn">이 브라우저는 음성 인식이 안 돼요. 크롬(Chrome) 또는 엣지를 권장합니다.</span>}
         </p>
         {micErr && <p className="error">{micErr}</p>}
         <div className="row"><button className="btn primary" onClick={begin}>🎙️ 시작하기</button></div>
@@ -151,7 +150,7 @@ export default function Session({ questions, kind, itemKey, title, part, default
   }
 
   if (stage === 'grading') {
-    return <div className="card loading">{config?.aiGrading ? '🤖 AI가 채점하는 중… (10~30초)' : '채점하는 중…'}</div>;
+    return <div className="card loading">채점하는 중…</div>;
   }
 
   return (

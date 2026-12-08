@@ -5,7 +5,7 @@ import { useAuth } from '../App.jsx';
 import { Loading, fmtDate } from '../components/ui.jsx';
 
 export default function TeacherHome() {
-  const { user, config } = useAuth();
+  const { user } = useAuth();
   const [links, setLinks] = useState(null);
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState(false);
@@ -36,11 +36,6 @@ export default function TeacherHome() {
         <button className="share-id" onClick={copyId} title="복사">
           <span>내 강사 아이디</span><b>{user.username}</b><em>{copied ? '복사됨 ✓' : '복사'}</em>
         </button>
-      </div>
-
-      <div className="lock-note" style={config.aiGrading ? { background: '#f8f6ff', borderColor: '#e5dbff' } : {}}>
-        {config.aiGrading ? `🤖 AI 채점이 켜져 있어요 (${config.model}).` : '⚙️ 지금은 자체 채점을 사용 중이에요. 서버 환경 변수에 OPENAI_API_KEY 를 넣으면 AI 채점으로 바뀝니다.'}
-        {' '}학생 기록에서 문항별 점수를 직접 고치고 피드백을 남길 수 있어요.
       </div>
 
       {pending.length > 0 && (
