@@ -66,6 +66,7 @@ let actx = null;
 export function beep(freq = 880, ms = 350) {
   try {
     actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
     const o = actx.createOscillator();
     const g = actx.createGain();
     o.frequency.value = freq;
@@ -80,7 +81,19 @@ export function beep(freq = 880, ms = 350) {
 // ---------- 음성 인식 + 녹음 ----------
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 export const srSupported = !!SR;
-export const recSupported = typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
+// 아이폰/아이패드: 음성 인식과 녹음(마이크 스트림)을 동시에 쓰면 인식이 막힌다 → 받아쓰기만 한다
+export const isIOS = typeof navigator !== 'undefined'
+  && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+export const recSupported = !isIOS && typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
+
+// 아이폰은 첫 소리(TTS/효과음)가 터치 안에서 시작돼야 이후에도 소리가 난다 → 시작 버튼에서 호출
+export function unlockAudio() {
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+  } catch { /* */ }
+  try { if (ttsSupported) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch { /* */ }
+}
 
 let stream = null;
 export async function getMic() {
@@ -93,7 +106,21 @@ export function releaseMic() {
   stream = null;
 }
 
-// 답변 하나를 녹음하면서 받아쓴다. stop() → { transcript, audioUrl, duration }
+// 음성 인식이 안 될 때 안내
+export function srHelp(err) {
+  if (isIOS) {
+    const standalone = navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches;
+    return '아이폰에서 음성 인식이 안 됐어요. 설정 › 일반 › 키보드 › "받아쓰기 활성화"를 켜고, 설정 › Safari › 마이크 / 음성 인식을 "허용"으로 바꿔 주세요.'
+      + (standalone ? ' 홈 화면 앱에서 계속 안 되면 Safari에서 사이트를 직접 열어 주세요.' : '');
+  }
+  if (!SR) return '이 브라우저는 음성 인식을 지원하지 않아요 (크롬/엣지 권장).';
+  if (err === 'not-allowed' || err === 'service-not-allowed') return '마이크 권한이 꺼져 있어요. 주소창의 🔒 아이콘에서 마이크를 허용해 주세요.';
+  return '음성 인식이 되지 않았어요. 마이크 연결을 확인해 주세요.';
+}
+
+const FATAL = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported']);
+
+// 답변 하나를 녹음하면서 받아쓴다. stop() → { transcript, audioUrl, duration, failed }
 export async function startCapture() {
   const started = Date.now();
   let recorder = null;
@@ -105,13 +132,18 @@ export async function startCapture() {
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       recorder.start();
     } catch { recorder = null; }
+  } else {
+    releaseMic(); // 아이폰: 열려 있는 마이크가 있으면 인식이 안 된다
   }
 
-  const finals = [];
-  let interim = '';
+  const finals = [];   // 끝난 인식 구간들
+  let current = '';    // 진행 중인 구간 전체 (브라우저마다 결과 누적 방식이 달라 매번 처음부터 다시 만든다)
   let active = true;
+  let failed = null;
+  let restarts = 0;
   let rec = null;
   let ended = Promise.resolve();
+  const text = () => [...finals, current].join(' ').replace(/\s+/g, ' ').trim();
   const startRec = () => {
     if (!SR || !active) return;
     rec = new SR();
@@ -119,23 +151,22 @@ export async function startCapture() {
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
+    current = '';
     let resolveEnd;
     ended = new Promise((r) => { resolveEnd = r; });
     rec.onresult = (e) => {
-      interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finals.push(r[0].transcript.trim());
-        else interim += r[0].transcript;
-      }
-      capture.onUpdate?.([...finals, interim].join(' ').trim());
+      current = Array.from(e.results).map((r) => r[0].transcript.trim()).join(' ');
+      capture.onUpdate?.(text());
     };
-    rec.onerror = (e) => { if (e.error === 'not-allowed') active = false; };
+    rec.onerror = (e) => {
+      if (FATAL.has(e.error)) { failed = e.error; active = false; }
+    };
     rec.onend = () => {
-      if (interim.trim()) { finals.push(interim.trim()); interim = ''; }
+      if (current.trim()) finals.push(current.trim());
+      current = '';
       resolveEnd();
-      // 크롬은 말을 잠깐 멈추면 인식을 끝내므로 녹음 중이면 다시 시작
-      if (active) setTimeout(startRec, 50);
+      // 말을 잠깐 멈추면 인식이 끝나는 브라우저가 있어서, 녹음 중이면 다시 시작 (무한 반복 방지)
+      if (active && restarts++ < 60) setTimeout(startRec, 120);
     };
     try { rec.start(); } catch { resolveEnd(); }
   };
@@ -153,8 +184,8 @@ export async function startCapture() {
         })
         : Promise.resolve(null);
       await Promise.race([ended, new Promise((r) => setTimeout(r, 1500))]);
-      if (interim.trim()) finals.push(interim.trim());
-      return { transcript: finals.join(' ').replace(/\s+/g, ' ').trim(), audioUrl: await audio, duration: (Date.now() - started) / 1000 };
+      const transcript = text();
+      return { transcript, audioUrl: await audio, duration: (Date.now() - started) / 1000, failed: !transcript && (failed || !SR) ? (failed || 'unsupported') : null };
     },
   };
   return capture;
@@ -172,8 +203,9 @@ export function recognizeOnce({ timeout = 5000 } = {}) {
     let out = [];
     const t = setTimeout(() => { try { r.stop(); } catch { /* */ } }, timeout);
     r.onresult = (e) => { out = Array.from(e.results[0]).map((a) => a.transcript.trim()); };
-    r.onerror = () => {};
-    r.onend = () => { clearTimeout(t); resolve(out); };
+    let fatal = false;
+    r.onerror = (e) => { if (FATAL.has(e.error)) fatal = true; };
+    r.onend = () => { clearTimeout(t); resolve(fatal ? null : out); };
     try { r.start(); } catch { resolve(null); }
   });
 }
