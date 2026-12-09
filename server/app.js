@@ -10,7 +10,7 @@ import { getDb, DATA_DIR, DATABASE_URL } from './db.js';
 import { catalog, getItem, ALL_KEYS, units, strategies, PARTS, DIFFS } from './content/index.js';
 import { estimate, estimateFromParts, finalItems } from '../shared/score.js';
 import { toQuestions } from '../shared/questions.js';
-import { gradeWithAI, aiEnabled, aiModel } from './grader.js';
+import { gradeWithAI, aiEnabled, aiModel, transcribe } from './grader.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -415,7 +415,16 @@ routes.put('/overrides', auth, teacherOnly, async (req, res) => {
 
 // ---------- AI 채점 (OPENAI_API_KEY 있을 때만, 없으면 클라이언트 자체 채점) ----------
 routes.get('/config', async (_req, res) => {
-  res.json({ aiGrading: aiEnabled(), model: aiEnabled() ? aiModel() : null });
+  res.json({ aiGrading: aiEnabled(), model: aiEnabled() ? aiModel() : null, transcribe: aiEnabled() });
+});
+
+// 녹음 파일 → 글자. 본문은 오디오 그대로 (최대 4MB, Vercel 요청 크기 한도 안쪽)
+routes.post('/transcribe', express.raw({ type: () => true, limit: '4mb' }), auth, async (req, res) => {
+  const buf = Buffer.isBuffer(req.body) ? req.body : null;
+  if (!buf || buf.length < 500) return res.json({ text: '' });
+  const r = await transcribe(buf, String(req.headers['content-type'] || ''));
+  if (r.error) throw new HttpError(r.error === 'no-key' ? 501 : 502, r.error === 'bad-key' ? '받아쓰기 서버 키(OPENAI_API_KEY)가 올바르지 않습니다.' : '녹음을 글자로 바꾸지 못했습니다.');
+  res.json({ text: r.text });
 });
 
 routes.post('/grade', auth, async (req, res) => {

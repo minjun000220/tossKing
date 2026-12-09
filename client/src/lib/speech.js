@@ -84,6 +84,12 @@ export const srSupported = !!SR;
 // 아이폰/아이패드: 음성 인식과 녹음(마이크 스트림)을 동시에 쓰면 인식이 막힌다 → 받아쓰기만 한다
 export const isIOS = typeof navigator !== 'undefined'
   && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+// 홈 화면에 추가한 앱(standalone)으로 열렸는가. 아이폰은 이 모드에서 브라우저 받아쓰기가 막혀 있다.
+export const isStandalone = typeof window !== 'undefined'
+  && (navigator.standalone === true || !!window.matchMedia?.('(display-mode: standalone)').matches);
+const mediaOK = typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
+// 서버 받아쓰기를 써야 하는가 (config.transcribe: 서버에 OpenAI 키가 있음)
+export const useServerSTT = (config) => !!config?.transcribe && mediaOK && ((isIOS && isStandalone) || !SR);
 export const recSupported = !isIOS && typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
 
 // 아이폰은 첫 소리(TTS/효과음)가 터치 안에서 시작돼야 이후에도 소리가 난다 → 시작 버튼에서 호출
@@ -121,7 +127,8 @@ export function srHelp(err) {
 const FATAL = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported']);
 
 // 답변 하나를 녹음하면서 받아쓴다. stop() → { transcript, audioUrl, duration, failed }
-export async function startCapture() {
+export async function startCapture({ server = false } = {}) {
+  if (server) return startServerCapture();
   const started = Date.now();
   let recorder = null;
   const chunks = [];
@@ -191,8 +198,51 @@ export async function startCapture() {
   return capture;
 }
 
+// 녹음만 하고, 끝나면 서버에서 글자로 바꾼다
+async function sendForText(blob) {
+  const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/mp4' }, body: blob, credentials: 'same-origin' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '받아쓰기 실패');
+  return data.text || '';
+}
+async function startServerCapture() {
+  const started = Date.now();
+  const s = await getMic();
+  const chunks = [];
+  const recorder = new MediaRecorder(s);
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.start(1000);
+  const capture = {
+    onUpdate: null,
+    server: true,
+    async stop() {
+      const duration = (Date.now() - started) / 1000;
+      const blob = await new Promise((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/mp4' }));
+        try { recorder.stop(); } catch { resolve(new Blob(chunks)); }
+      });
+      const audioUrl = URL.createObjectURL(blob);
+      try {
+        const transcript = await sendForText(blob);
+        return { transcript, audioUrl, duration, failed: null };
+      } catch (e) {
+        return { transcript: '', audioUrl, duration, failed: 'server', message: e.message };
+      }
+    },
+  };
+  return capture;
+}
+
 // 단어 하나 인식 (발음 연습용). 후보 여러 개를 돌려준다.
-export function recognizeOnce({ timeout = 5000 } = {}) {
+export async function recognizeOnce({ timeout = 5000, server = false } = {}) {
+  if (server) {
+    try {
+      const c = await startServerCapture();
+      await new Promise((r) => setTimeout(r, 3000)); // 단어 하나: 3초 녹음
+      const r = await c.stop();
+      return r.failed ? null : [r.transcript.replace(/[.,!?]+$/g, '')];
+    } catch { return null; }
+  }
   return new Promise((resolve) => {
     if (!SR) return resolve(null);
     const r = new SR();
