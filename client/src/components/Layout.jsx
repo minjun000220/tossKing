@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../App.jsx';
 import Logo from './Logo.jsx';
 import InstallApp from './InstallApp.jsx';
+import OpenInChrome from './OpenInChrome.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -20,6 +21,7 @@ export default function Layout() {
         </nav>
         <div className="topbar-right">
           <InstallApp className="btn soft sm install-btn" />
+          <OpenInChrome className="btn soft sm install-btn" />
           <span className={`role-pill ${user.admin ? "admin" : user.role}`}>{user.admin ? '관리자' : teacher ? '강사' : '학생'}</span>
           <span className="me">{user.name} <small>@{user.username}</small></span>
           <button className="btn ghost sm" onClick={logout}>로그아웃</button>
