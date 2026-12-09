@@ -597,15 +597,39 @@ routes.delete('/weak-words/:id', auth, async (req, res) => {
 });
 
 // ---------- 답안 템플릿 / 전략 ----------
+// 템플릿 같이 보기·고치기: 작성자 본인 + 연결된 강사↔학생 (관리자는 모든 학생 것)
+// - 강사: 내 학생들이 만든 템플릿 전부
+// - 학생: 연결된 선생님이 학생에게 공유한 템플릿
+async function templateEditable(db, user, t) {
+  if (t.user_id === user.id) return true;
+  const author = await db.get('SELECT id, role FROM tk_users WHERE id = ?', t.user_id);
+  if (!author) return false;
+  if (user.role === 'teacher' && author.role === 'student') return user.is_admin || !!(await linkOf(db, user.id, author.id));
+  if (user.role === 'student' && author.role === 'teacher') return !!t.shared && !!(await linkOf(db, author.id, user.id));
+  return false;
+}
+
 routes.get('/templates', auth, async (req, res) => {
   const mine = await req.db.all('SELECT * FROM tk_templates WHERE user_id = ? ORDER BY part, updated_at DESC', req.user.id);
-  const shared = req.user.role === 'student'
-    ? await req.db.all(`
-        SELECT t.*, u.name AS author FROM tk_templates t
+  let shared = [];
+  if (req.user.role === 'student') {
+    shared = await req.db.all(`
+        SELECT t.*, u.name AS author, u.role AS author_role FROM tk_templates t
         JOIN tk_links l ON l.teacher_id = t.user_id AND l.student_id = ? AND l.status = 'accepted'
         JOIN tk_users u ON u.id = t.user_id
-        WHERE t.shared = 1 ORDER BY t.part, t.updated_at DESC`, req.user.id)
-    : [];
+        WHERE t.shared = 1 ORDER BY t.part, t.updated_at DESC`, req.user.id);
+  } else if (req.user.is_admin) {
+    shared = await req.db.all(`
+        SELECT t.*, u.name AS author, u.role AS author_role FROM tk_templates t
+        JOIN tk_users u ON u.id = t.user_id
+        WHERE u.role = 'student' ORDER BY t.part, t.updated_at DESC`);
+  } else {
+    shared = await req.db.all(`
+        SELECT t.*, u.name AS author, u.role AS author_role FROM tk_templates t
+        JOIN tk_links l ON l.student_id = t.user_id AND l.teacher_id = ? AND l.status = 'accepted'
+        JOIN tk_users u ON u.id = t.user_id
+        ORDER BY t.part, t.updated_at DESC`, req.user.id);
+  }
   res.json({ mine, shared, strategies, parts: PARTS });
 });
 
@@ -620,12 +644,14 @@ routes.post('/templates', auth, async (req, res) => {
 });
 
 routes.put('/templates/:id', auth, async (req, res) => {
-  const t = await req.db.get('SELECT * FROM tk_templates WHERE id = ? AND user_id = ?', int(req.params.id), req.user.id);
-  if (!t) throw new HttpError(404, '템플릿을 찾을 수 없습니다.');
+  const t = await req.db.get('SELECT * FROM tk_templates WHERE id = ?', int(req.params.id));
+  if (!t || !(await templateEditable(req.db, req.user, t))) throw new HttpError(404, '템플릿을 찾을 수 없습니다.');
+  // 학생 공유 여부는 작성자(강사) 본인만 바꾼다
+  const owner = t.user_id === req.user.id;
   const part = int(req.body.part) || t.part;
   await req.db.run('UPDATE tk_templates SET part = ?, title = ?, body = ?, shared = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
     Math.min(5, Math.max(1, part)), str(req.body.title ?? t.title, 100).trim() || t.title, str(req.body.body ?? t.body, 10000),
-    req.user.role === 'teacher' && (req.body.shared ?? t.shared) ? 1 : 0, t.id);
+    (owner ? req.user.role === 'teacher' && (req.body.shared ?? t.shared) : t.shared) ? 1 : 0, t.id);
   res.json({ ok: true });
 });
 

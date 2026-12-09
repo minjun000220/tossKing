@@ -8,7 +8,8 @@ export default function TemplatePanel({ part }) {
   const [open, setOpen] = useState(true);
   if (!data) return null;
   const mine = data.mine.filter((t) => t.part === part);
-  const shared = data.shared.filter((t) => t.part === part);
+  // 연습 화면 옆에는 선생님 템플릿만 (강사 화면에 학생 템플릿을 전부 띄우면 너무 많다)
+  const shared = data.shared.filter((t) => t.part === part && t.author_role === 'teacher');
   const st = data.strategies[part];
   return (
     <aside className="side">

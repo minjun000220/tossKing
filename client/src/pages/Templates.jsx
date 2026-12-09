@@ -57,7 +57,7 @@ export default function Templates() {
 
       <div className="two-col">
         <div className="runner">
-          {editing && <Editor init={editing} onSave={save} onCancel={() => setEditing(null)} teacher={teacher} />}
+          {editing && <Editor init={editing} onSave={save} onCancel={() => setEditing(null)} teacher={teacher && (!editing.id || editing.user_id === user.id)} />}
           <h3>내 템플릿 ({mine.length})</h3>
           {!mine.length && !editing && <p className="muted small">아직 저장한 템플릿이 없어요. 오른쪽 기본 템플릿을 복사해서 시작해 보세요.</p>}
           {mine.map((t) => (editing?.id === t.id ? null : (
@@ -73,19 +73,21 @@ export default function Templates() {
               <pre>{t.body}</pre>
             </div>
           )))}
-          {shared.length > 0 && <h3>선생님이 공유한 템플릿</h3>}
-          {shared.map((t) => (
+          {shared.length > 0 && <h3>{teacher ? '학생들이 만든 템플릿' : '선생님이 공유한 템플릿'} ({shared.length})</h3>}
+          {shared.length > 0 && <p className="muted small">{teacher ? '내 학생이 만든 템플릿이에요. 보고 바로 고쳐 줄 수 있어요.' : '선생님 템플릿도 같이 고칠 수 있어요. 고친 내용은 선생님 화면에도 바로 보여요.'}</p>}
+          {shared.map((t) => (editing?.id === t.id ? null : (
             <div className="tpl" key={t.id}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <b>{t.title}</b>
                 <div className="row">
-                  <span className="badge b-teacher">{t.author} 선생님</span>
-                  <button className="btn ghost xs" onClick={() => setEditing({ part, title: `${t.title} (내 버전)`, body: t.body })}>내 템플릿으로 복사</button>
+                  <span className="badge b-teacher">{t.author} {t.author_role === 'teacher' ? '선생님' : '학생'}</span>
+                  <button className="btn ghost xs" onClick={() => setEditing({ ...t, shared: !!t.shared })}>수정</button>
+                  <button className="btn ghost xs" onClick={() => setEditing({ part, title: `${t.title} (내 버전)`, body: t.body, shared: teacher })}>내 템플릿으로 복사</button>
                 </div>
               </div>
               <pre>{t.body}</pre>
             </div>
-          ))}
+          )))}
         </div>
         <aside className="side">
           <div className="card" style={{ padding: 16 }}>
