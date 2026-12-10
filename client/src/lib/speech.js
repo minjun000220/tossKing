@@ -87,10 +87,13 @@ export const isIOS = typeof navigator !== 'undefined'
 // 홈 화면에 추가한 앱(standalone)으로 열렸는가. 아이폰은 이 모드에서 브라우저 받아쓰기가 막혀 있다.
 export const isStandalone = typeof window !== 'undefined'
   && (navigator.standalone === true || !!window.matchMedia?.('(display-mode: standalone)').matches);
+// 안드로이드도 녹음(마이크 스트림)과 음성 인식을 동시에 쓰면 인식이 비어 버린다
+export const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+export const isMobile = isIOS || isAndroid;
 const mediaOK = typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
 // 서버 받아쓰기를 써야 하는가 (config.transcribe: 서버에 OpenAI 키가 있음)
-export const useServerSTT = (config) => !!config?.transcribe && mediaOK && ((isIOS && isStandalone) || !SR);
-export const recSupported = !isIOS && typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
+export const useServerSTT = (config) => !!config?.transcribe && mediaOK && (isMobile || !SR);
+export const recSupported = !isMobile && typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
 
 // 아이폰은 첫 소리(TTS/효과음)가 터치 안에서 시작돼야 이후에도 소리가 난다 → 시작 버튼에서 호출
 export function unlockAudio() {
@@ -140,7 +143,7 @@ export async function startCapture({ server = false } = {}) {
       recorder.start();
     } catch { recorder = null; }
   } else {
-    releaseMic(); // 아이폰: 열려 있는 마이크가 있으면 인식이 안 된다
+    releaseMic(); // 모바일: 열려 있는 마이크가 있으면 인식이 안 된다
   }
 
   const finals = [];   // 끝난 인식 구간들
