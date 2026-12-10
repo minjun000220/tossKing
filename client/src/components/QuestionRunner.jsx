@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { beep, speak, stopSpeaking, startCapture, srSupported, srHelp } from '../lib/speech.js';
+import { beep, speak, stopSpeaking, startCapture, srSupported } from '../lib/speech.js';
 import PictureScene from './PictureScene.jsx';
 import InfoTable from './InfoTable.jsx';
 import { PART_NAMES } from './ui.jsx';
@@ -34,9 +34,9 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
     const c = cap.current;
     cap.current = null;
     beep(520, 250);
-    const r = c ? await c.stop() : { transcript: '', audioUrl: null, duration: q.speak, failed: 'mic' };
+    const r = c ? await c.stop() : { transcript: '', audioUrl: null, duration: q.speak };
     if (!alive.current) return;
-    if (!srSupported || r.failed) { setResult(r); setPhase('type'); return; }
+    if (!srSupported) { setResult(r); setPhase('type'); return; }
     setPhase('done');
     onDone(r);
   };
@@ -115,7 +115,7 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
 
       {phase === 'type' && (
         <div className="card">
-          <p className="muted small">{srHelp(result?.failed)} 채점을 위해 방금 말한 내용을 입력하세요.</p>
+          <p className="muted small">이 브라우저는 음성 인식을 지원하지 않아요 (크롬/엣지 권장). 채점을 위해 방금 말한 내용을 입력하세요.</p>
           {result?.audioUrl && <audio controls src={result.audioUrl} />}
           <textarea rows={4} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="내가 말한 내용" />
           <div className="row end"><button className="btn primary" onClick={() => { setPhase('done'); onDone({ ...result, transcript: typed }); }}>제출</button></div>

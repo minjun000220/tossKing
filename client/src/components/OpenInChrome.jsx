@@ -1,4 +1,7 @@
-import { isIOS, isStandalone } from '../lib/speech.js';
+const isIOS = typeof navigator !== 'undefined'
+  && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const isStandalone = typeof window !== 'undefined'
+  && (navigator.standalone === true || !!window.matchMedia?.('(display-mode: standalone)').matches);
 
 // 아이폰 홈 화면 앱에서만 보이는 "크롬으로 열기" 버튼
 //  - googlechromes:// 주소로 이동하면 iOS가 크롬 앱을 열어 같은 페이지를 보여 준다.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
-import { speak, recognizeOnce, srSupported, srHelp } from '../lib/speech.js';
+import { speak, recognizeOnce, srSupported } from '../lib/speech.js';
 import { pronTip, sameWord } from '../lib/compare.js';
 import { Loading } from '../components/ui.jsx';
 import { useAuth } from '../App.jsx';
@@ -29,7 +29,7 @@ export default function Words() {
   const say = async () => {
     setState({ listening: true });
     const alts = await recognizeOnce();
-    if (!alts) return setState({ error: srHelp('not-allowed') });
+    if (!alts) return setState({ error: '음성 인식을 시작하지 못했어요. 마이크 권한을 확인하세요.' });
     const heard = alts[0] || '';
     // 1순위로 인식된 말만 정답으로 인정 (후보까지 보면 rice/lice 를 구분 못 함)
     const ok = sameWord(heard, w.word) || heard.toLowerCase().split(/\s+/).some((t) => sameWord(t, w.word));
