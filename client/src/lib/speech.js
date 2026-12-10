@@ -80,7 +80,10 @@ export function beep(freq = 880, ms = 350) {
 // ---------- 음성 인식 + 녹음 ----------
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 export const srSupported = !!SR;
-export const recSupported = typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
+// 휴대폰(안드로이드·아이폰)은 녹음이 마이크를 잡고 있으면 음성 인식이 글자를 못 받는다 → 휴대폰은 받아쓰기만 한다
+export const isMobile = typeof navigator !== 'undefined'
+  && (/Android|iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+export const recSupported = !isMobile && typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
 
 let stream = null;
 export async function getMic() {
@@ -105,6 +108,8 @@ export async function startCapture() {
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       recorder.start();
     } catch { recorder = null; }
+  } else {
+    releaseMic(); // 휴대폰: 열려 있는 마이크가 있으면 인식이 안 된다
   }
 
   const finals = [];
@@ -116,7 +121,8 @@ export async function startCapture() {
     if (!SR || !active) return;
     rec = new SR();
     rec.lang = 'en-US';
-    rec.continuous = true;
+    // 휴대폰 크롬은 continuous 모드에서 같은 말을 반복해 돌려주는 문제가 있어 한 문장씩 받고 다시 시작한다
+    rec.continuous = !isMobile;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     let resolveEnd;
