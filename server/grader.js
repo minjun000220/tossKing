@@ -75,31 +75,3 @@ export async function gradeWithAI(questions, answers) {
     clearTimeout(timer);
   }
 }
-
-
-// 음성 → 글자 (아이폰 홈 화면 앱처럼 브라우저 받아쓰기가 막힌 곳에서 사용)
-const STT_MODEL = process.env.OPENAI_STT_MODEL || 'whisper-1';
-export async function transcribe(buf, mime) {
-  if (!KEY) return { error: 'no-key' };
-  const ext = /mp4|m4a|aac/.test(mime) ? 'mp4' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : 'webm';
-  const form = new FormData();
-  form.append('file', new Blob([buf], { type: mime || 'audio/webm' }), `answer.${ext}`);
-  form.append('model', STT_MODEL);
-  form.append('language', 'en');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 40000);
-  try {
-    const res = await fetch(`${BASE}/audio/transcriptions`, { method: 'POST', signal: ctrl.signal, headers: { Authorization: `Bearer ${KEY}` }, body: form });
-    if (!res.ok) {
-      console.error('받아쓰기 실패:', res.status, (await res.text()).slice(0, 300));
-      return { error: res.status === 401 ? 'bad-key' : 'failed' };
-    }
-    const data = await res.json();
-    return { text: String(data.text || '').trim() };
-  } catch (e) {
-    console.error('받아쓰기 오류:', e.message);
-    return { error: 'failed' };
-  } finally {
-    clearTimeout(timer);
-  }
-}

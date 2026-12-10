@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
-import { speak, recognizeOnce, srSupported, srHelp, useServerSTT } from '../lib/speech.js';
+import { speak, recognizeOnce, srSupported, srHelp } from '../lib/speech.js';
 import { pronTip, sameWord } from '../lib/compare.js';
 import { Loading } from '../components/ui.jsx';
 import { useAuth } from '../App.jsx';
 
 export default function Words() {
-  const { user, config } = useAuth();
-  const server = useServerSTT(config);
+  const { user } = useAuth();
   const { data, reload } = useData('/api/words');
   const [sel, setSel] = useState(null);
   const [idx, setIdx] = useState(0);
@@ -29,7 +28,7 @@ export default function Words() {
 
   const say = async () => {
     setState({ listening: true });
-    const alts = await recognizeOnce({ server });
+    const alts = await recognizeOnce();
     if (!alts) return setState({ error: srHelp('not-allowed') });
     const heard = alts[0] || '';
     // 1순위로 인식된 말만 정답으로 인정 (후보까지 보면 rice/lice 를 구분 못 함)
@@ -52,7 +51,7 @@ export default function Words() {
       <div className="page-head">
         <div><h1>발음 연습</h1><p className="muted">어려운 단어를 듣고 따라 말하면, 컴퓨터가 무엇으로 들었는지 알려 줘요.</p></div>
       </div>
-      {!srSupported && !server && <div className="lock-note">이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지에서 열어 주세요.</div>}
+      {!srSupported && <div className="lock-note">이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지에서 열어 주세요.</div>}
 
       <div className="chips">
         {user.role === 'student' && <button className={current?.id === 'weak' ? 'on' : ''} onClick={() => choose('weak')}>⭐ 내 약점 단어 ({weakList.length})</button>}
@@ -77,7 +76,7 @@ export default function Words() {
                 <div className="row">
                   <button className="btn soft" onClick={() => speak(w.word)}>🔊 듣기</button>
                   <button className="btn soft" onClick={() => speak(w.word, { rate: 0.55 })}>🐢 천천히</button>
-                  <button className="btn primary" onClick={say} disabled={(!srSupported && !server) || state?.listening}>{state?.listening ? '듣는 중…' : '🎙️ 말하기'}</button>
+                  <button className="btn primary" onClick={say} disabled={!srSupported || state?.listening}>{state?.listening ? '듣는 중…' : '🎙️ 말하기'}</button>
                 </div>
                 {state?.error && <p className="error">{state.error}</p>}
                 {state && 'ok' in state && (
