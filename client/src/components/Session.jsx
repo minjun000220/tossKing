@@ -28,7 +28,8 @@ export default function Session({ questions, kind, itemKey, title, part, default
   const begin = async () => {
     setMicErr('');
     if (recSupported || useLocalStt) {
-      try { await getMic(); } catch { setMicErr('마이크 권한이 필요해요. 브라우저 주소창의 🔒 아이콘에서 마이크를 허용해 주세요.'); return; }
+      // 기기 내장 인식은 답변할 때마다 마이크를 새로 열므로, 여기서는 권한만 받고 닫는다
+      try { await getMic(); if (useLocalStt) releaseMic(); } catch { setMicErr('마이크 권한이 필요해요. 브라우저 주소창의 🔒 아이콘에서 마이크를 허용해 주세요.'); return; }
     }
     goTo(0);
   };
@@ -160,7 +161,6 @@ export default function Session({ questions, kind, itemKey, title, part, default
       <div className="row">
         <button className="btn primary" onClick={restart}>다시 풀기</button>
         {res.id && <Link className="btn ghost" to={`/attempts/${res.id}`}>저장된 기록 보기</Link>}
-        <span className="muted small">녹음 파일은 이 화면에서만 들을 수 있어요 (서버에 저장되지 않음).</span>
       </div>
     </div>
   );

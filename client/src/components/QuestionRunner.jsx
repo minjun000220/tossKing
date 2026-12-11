@@ -95,7 +95,7 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
       <div className={`timer ${phase}`}>
         {phase === 'starting' && <span className="label">🎙️ 녹음 준비 중…</span>}
         {phase === 'converting' && <span className="label">{progressText(sttStatus)}</span>}
-        {phase === 'listen' && <><span className="label">🔊 질문 듣는 중</span><span className="muted small">잠시 후 준비 시간이 시작됩니다.</span></>}
+        {phase === 'listen' && <span className="label">🔊 질문 듣는 중</span>}
         {(phase === 'prep' || phase === 'speak') && (
           <>
             {phase === 'speak' && <span className="rec-dot" />}
@@ -115,8 +115,7 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
         ? <p className="question-text">{q.question}</p>
         : <div className="hidden-q">🎧 실전 모드: 질문은 듣기로만 제공됩니다.</div>)}
 
-      {phase === 'speak' && useLocalStt && <div className="live">🎙️ 녹음 중이에요. 답변이 끝나면 휴대폰이 직접 글자로 바꿔 드려요.</div>}
-      {phase === 'speak' && voiceOK && !useLocalStt && <div className="live">{live || '말씀하세요… (받아쓰기가 여기에 표시됩니다)'}</div>}
+      {phase === 'speak' && !useLocalStt && live && <div className="live">{live}</div>}
 
       {phase === 'type' && (
         <div className="card">

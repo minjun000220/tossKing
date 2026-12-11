@@ -175,7 +175,9 @@ export async function startCapture() {
 // 기기 내장 인식: 녹음했다가 멈추면 휴대폰 안에서 글자로 바꾼다. stop(onProgress) → { transcript, audioUrl, duration }
 async function startLocalCapture() {
   const started = Date.now();
-  const s = await getMic();
+  // 아이폰: 질문 음성을 트는 동안 마이크가 열려 있으면 녹음이 무음이 될 수 있어서, 답변마다 새로 연다 (opicclass 와 같게)
+  releaseMic();
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const chunks = [];
   const recorder = new MediaRecorder(s);
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -188,8 +190,9 @@ async function startLocalCapture() {
       const duration = (Date.now() - started) / 1000;
       const blob = await new Promise((resolve) => {
         recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/mp4' }));
-        try { recorder.stop(); } catch { resolve(new Blob(chunks)); }
+        try { if (recorder.state !== 'inactive') recorder.stop(); else recorder.onstop(); } catch { resolve(new Blob(chunks)); }
       });
+      s.getTracks().forEach((t) => t.stop());
       const audioUrl = URL.createObjectURL(blob);
       try {
         return { transcript: (await transcribeLocal(blob, onProgress)).replace(/\s+/g, ' ').trim(), audioUrl, duration };

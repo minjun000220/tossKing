@@ -9,8 +9,8 @@ export const localSupported = canRecord && !!window.Worker && typeof WebAssembly
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1);
 const standalone = typeof window !== 'undefined' && (window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches);
-// 브라우저 인식이 잘 안 되는 곳: 아이폰·아이패드 홈 화면 앱, 삼성 인터넷
-export const browserSrUnreliable = (isIOS && standalone) || /SamsungBrowser/.test(ua);
+// 브라우저 인식이 잘 안 되는 곳: 아이폰·아이패드(사파리·홈 화면 앱 모두), 삼성 인터넷
+export const browserSrUnreliable = isIOS || /SamsungBrowser/.test(ua);
 // 기기 내장 인식을 쓸까?
 export const useLocalStt = localSupported && (browserSrUnreliable || !hasSR);
 
@@ -78,7 +78,8 @@ async function toPcm16k(blob) {
     src.buffer = one;
     src.connect(off.destination);
     src.start();
-    return (await off.startRendering()).getChannelData(0);
+    // 사파리는 오디오 버퍼의 메모리를 워커로 넘기지 못하므로 복사본을 만든다
+    return new Float32Array((await off.startRendering()).getChannelData(0));
   } catch {
     // 직접 다시 샘플링 (선형 보간)
     const ratio = buf.sampleRate / 16000;
@@ -96,13 +97,14 @@ export async function transcribeLocal(blob, onProgress) {
   const pcm = await toPcm16k(blob);
   if (pcm.length < 16000 * 0.3) return '';
   const r = await send({ type: 'run', audio: pcm }, [pcm.buffer]);
-  return r.text || '';
+  // 조용한 녹음이면 Whisper 가 [BLANK_AUDIO], (music) 같은 표시를 돌려준다 → 빼기
+  return (r.text || '').replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // 모델 파일 크기는 내려받으면서 하나씩 알려지므로, 전체는 알려진 크기(약 41MB) 이상으로 잡는다.
 const MODEL_BYTES = 41e6;
 export const progressText = (p) => {
-  if (p?.type !== 'progress') return '✍️ 답변을 글자로 바꾸는 중…';
+  if (p?.type !== 'progress') return '답변 처리 중…';
   const total = Math.max(p.total, MODEL_BYTES);
-  return `음성 인식 모델 내려받는 중 ${Math.min(99, Math.round((p.loaded / total) * 100))}% (처음 한 번만, 약 ${Math.round(total / 1e6)}MB · 와이파이 권장)`;
+  return `답변 처리 중… ${Math.min(99, Math.round((p.loaded / total) * 100))}%`;
 };
