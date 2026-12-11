@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { beep, speak, stopSpeaking, startCapture, srSupported } from '../lib/speech.js';
+import { beep, speak, stopSpeaking, startCapture, voiceOK, useLocalStt } from '../lib/speech.js';
+import { progressText } from '../lib/localStt.js';
 import PictureScene from './PictureScene.jsx';
 import InfoTable from './InfoTable.jsx';
 import { PART_NAMES } from './ui.jsx';
@@ -7,6 +8,7 @@ import { PART_NAMES } from './ui.jsx';
 // 문항 하나: (듣기) → 준비 → 답변(녹음+받아쓰기) → onDone
 export default function QuestionRunner({ q, mode, label, onDone, editable, readIntro }) {
   const [phase, setPhase] = useState('listen');
+  const [sttStatus, setSttStatus] = useState(null);
   const [left, setLeft] = useState(0);
   const [live, setLive] = useState('');
   const [typed, setTyped] = useState('');
@@ -34,9 +36,10 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
     const c = cap.current;
     cap.current = null;
     beep(520, 250);
-    const r = c ? await c.stop() : { transcript: '', audioUrl: null, duration: q.speak };
+    if (c?.local) setPhase('converting');
+    const r = c ? await c.stop(setSttStatus) : { transcript: '', audioUrl: null, duration: q.speak };
     if (!alive.current) return;
-    if (!srSupported) { setResult(r); setPhase('type'); return; }
+    if (!voiceOK || r.error) { setResult(r); setPhase('type'); return; }
     setPhase('done');
     onDone(r);
   };
@@ -91,6 +94,7 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
 
       <div className={`timer ${phase}`}>
         {phase === 'starting' && <span className="label">🎙️ 녹음 준비 중…</span>}
+        {phase === 'converting' && <span className="label">{progressText(sttStatus)}</span>}
         {phase === 'listen' && <><span className="label">🔊 질문 듣는 중</span><span className="muted small">잠시 후 준비 시간이 시작됩니다.</span></>}
         {(phase === 'prep' || phase === 'speak') && (
           <>
@@ -111,11 +115,12 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
         ? <p className="question-text">{q.question}</p>
         : <div className="hidden-q">🎧 실전 모드: 질문은 듣기로만 제공됩니다.</div>)}
 
-      {phase === 'speak' && srSupported && <div className="live">{live || '말씀하세요… (받아쓰기가 여기에 표시됩니다)'}</div>}
+      {phase === 'speak' && useLocalStt && <div className="live">🎙️ 녹음 중이에요. 답변이 끝나면 휴대폰이 직접 글자로 바꿔 드려요.</div>}
+      {phase === 'speak' && voiceOK && !useLocalStt && <div className="live">{live || '말씀하세요… (받아쓰기가 여기에 표시됩니다)'}</div>}
 
       {phase === 'type' && (
         <div className="card">
-          <p className="muted small">이 브라우저는 음성 인식을 지원하지 않아요 (크롬/엣지 권장). 채점을 위해 방금 말한 내용을 입력하세요.</p>
+          <p className="muted small">{result?.error || '이 브라우저는 음성 인식을 지원하지 않아요 (크롬/엣지 권장).'} 채점을 위해 방금 말한 내용을 입력하세요.</p>
           {result?.audioUrl && <audio controls src={result.audioUrl} />}
           <textarea rows={4} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="내가 말한 내용" />
           <div className="row end"><button className="btn primary" onClick={() => { setPhase('done'); onDone({ ...result, transcript: typed }); }}>제출</button></div>

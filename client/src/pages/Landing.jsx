@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Logo from '../components/Logo.jsx';
 import CompareView from '../components/CompareView.jsx';
 import InstallApp from '../components/InstallApp.jsx';
-import { startCapture, srSupported, speak, releaseMic } from '../lib/speech.js';
+import { startCapture, voiceOK as srSupported, speak, releaseMic } from '../lib/speech.js';
 import { compare, mistakesOf } from '../lib/compare.js';
 
 // 비회원 시작 페이지: 학습 자료는 보여 주지 않고, 기능 소개 + 발음 체크 맛보기 한 문장만

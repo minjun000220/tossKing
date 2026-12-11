@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
-import { getMic, releaseMic, speak, stopSpeaking, srSupported, recSupported } from '../lib/speech.js';
+import { getMic, releaseMic, speak, stopSpeaking, voiceOK, recSupported, useLocalStt } from '../lib/speech.js';
 import { buildItems } from '../lib/scoring.js';
 import QuestionRunner from './QuestionRunner.jsx';
 import InfoTable from './InfoTable.jsx';
@@ -27,7 +27,7 @@ export default function Session({ questions, kind, itemKey, title, part, default
 
   const begin = async () => {
     setMicErr('');
-    if (recSupported) {
+    if (recSupported || useLocalStt) {
       try { await getMic(); } catch { setMicErr('마이크 권한이 필요해요. 브라우저 주소창의 🔒 아이콘에서 마이크를 허용해 주세요.'); return; }
     }
     goTo(0);
@@ -108,7 +108,7 @@ export default function Session({ questions, kind, itemKey, title, part, default
           {mode === 'practice' ? '연습 모드: 질문 글자를 보여 주고, 준비 시간 건너뛰기·답변 일찍 끝내기가 가능해요.' : '실전 모드: Part 4 질문은 듣기로만, 시간은 실제 시험과 똑같이 진행돼요.'}
         </p>
         <p className="small">
-          {!srSupported && <span className="warn">이 브라우저는 음성 인식이 안 돼요. 크롬(Chrome) 또는 엣지를 권장합니다.</span>}
+          {!voiceOK && <span className="warn">이 브라우저는 음성 인식이 안 돼요. 크롬(Chrome) 또는 엣지를 권장합니다.</span>}
         </p>
         {micErr && <p className="error">{micErr}</p>}
         <div className="row"><button className="btn primary" onClick={begin}>🎙️ 시작하기</button></div>

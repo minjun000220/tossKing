@@ -1,3 +1,4 @@
+import { useLocalStt, preloadLocal, transcribeLocal } from './localStt.js';
 import { useEffect, useState } from 'react';
 
 // ---------- TTS (브라우저 내장 Web Speech API) ----------
@@ -85,6 +86,10 @@ export const isMobile = typeof navigator !== 'undefined'
   && (/Android|iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 export const recSupported = !isMobile && typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
 
+// 브라우저 음성 인식이 안 되는 곳(아이폰 홈 화면 앱, 삼성 인터넷 등)은 기기 내장 인식(Whisper)으로 받아 적는다
+export { useLocalStt };
+export const voiceOK = srSupported || useLocalStt;
+
 let stream = null;
 export async function getMic() {
   if (stream && stream.getTracks().some((t) => t.readyState === 'live')) return stream;
@@ -98,6 +103,7 @@ export function releaseMic() {
 
 // 답변 하나를 녹음하면서 받아쓴다. stop() → { transcript, audioUrl, duration }
 export async function startCapture() {
+  if (useLocalStt) return startLocalCapture();
   const started = Date.now();
   let recorder = null;
   const chunks = [];
@@ -166,8 +172,44 @@ export async function startCapture() {
   return capture;
 }
 
+// 기기 내장 인식: 녹음했다가 멈추면 휴대폰 안에서 글자로 바꾼다. stop(onProgress) → { transcript, audioUrl, duration }
+async function startLocalCapture() {
+  const started = Date.now();
+  const s = await getMic();
+  const chunks = [];
+  const recorder = new MediaRecorder(s);
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.start(1000);
+  preloadLocal(); // 말하는 동안 모델을 미리 불러 둔다
+  return {
+    onUpdate: null,
+    local: true,
+    async stop(onProgress) {
+      const duration = (Date.now() - started) / 1000;
+      const blob = await new Promise((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/mp4' }));
+        try { recorder.stop(); } catch { resolve(new Blob(chunks)); }
+      });
+      const audioUrl = URL.createObjectURL(blob);
+      try {
+        return { transcript: (await transcribeLocal(blob, onProgress)).replace(/\s+/g, ' ').trim(), audioUrl, duration };
+      } catch (e) {
+        return { transcript: '', audioUrl, duration, error: `기기 내장 인식에 실패했어요: ${e.message}` };
+      }
+    },
+  };
+}
+
 // 단어 하나 인식 (발음 연습용). 후보 여러 개를 돌려준다.
-export function recognizeOnce({ timeout = 5000 } = {}) {
+export async function recognizeOnce({ timeout = 5000, onProgress } = {}) {
+  if (useLocalStt) {
+    try {
+      const c = await startLocalCapture();
+      await new Promise((r) => setTimeout(r, 3000)); // 단어 하나: 3초 녹음
+      const r = await c.stop(onProgress);
+      return r.error ? null : [r.transcript.replace(/[.,!?]+/g, '').trim()];
+    } catch { return null; }
+  }
   return new Promise((resolve) => {
     if (!SR) return resolve(null);
     const r = new SR();

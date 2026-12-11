@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
-import { speak, recognizeOnce, srSupported } from '../lib/speech.js';
+import { speak, recognizeOnce, voiceOK as srSupported, useLocalStt } from '../lib/speech.js';
 import { pronTip, sameWord } from '../lib/compare.js';
 import { Loading } from '../components/ui.jsx';
 import { useAuth } from '../App.jsx';
@@ -76,7 +76,7 @@ export default function Words() {
                 <div className="row">
                   <button className="btn soft" onClick={() => speak(w.word)}>🔊 듣기</button>
                   <button className="btn soft" onClick={() => speak(w.word, { rate: 0.55 })}>🐢 천천히</button>
-                  <button className="btn primary" onClick={say} disabled={!srSupported || state?.listening}>{state?.listening ? '듣는 중…' : '🎙️ 말하기'}</button>
+                  <button className="btn primary" onClick={say} disabled={!srSupported || state?.listening}>{state?.listening ? (useLocalStt ? '3초간 말하세요…' : '듣는 중…') : '🎙️ 말하기'}</button>
                 </div>
                 {state?.error && <p className="error">{state.error}</p>}
                 {state && 'ok' in state && (
