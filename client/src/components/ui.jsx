@@ -1,4 +1,4 @@
-import { levelOf } from '@shared/score.js';
+import { levelOf, fmt1 } from '@shared/score.js';
 
 export const DIFF = { easy: '기초', medium: '중급', hard: '고급' };
 export const PART_NAMES = { 1: '지문 읽기', 2: '사진 묘사', 3: '질문 답하기', 4: '정보 활용', 5: '의견 제시' };
@@ -7,8 +7,9 @@ export const Diff = ({ d }) => (d ? <span className={`badge d-${d}`}>{DIFF[d]}</
 
 export function Pts({ score, max = 3 }) {
   const s = Math.round(score ?? 0);
+  const tone = Math.round(((score ?? 0) / max) * 3); // 색은 3점 기준 단계로
   return (
-    <span className={`pts s${s}`} title={`${score ?? '-'} / ${max}`}>
+    <span className={`pts s${tone}`} title={`${fmt1(score)} / ${max}`}>
       {Array.from({ length: max }, (_, i) => <i key={i} className={i < s ? 'on' : ''} />)}
     </span>
   );
@@ -23,7 +24,7 @@ export function EstimateBig({ est, label = '예상 점수' }) {
       <div>
         <div className="muted small">{label} (200점 만점)</div>
         <div className="grade">{lv.grade} <span className="muted" style={{ fontSize: 15, fontWeight: 600 }}>{lv.label}</span></div>
-        <div className="muted small">문항 평균 {est.avg} / 3점{est.partial ? ' · 일부 파트만 반영' : ''}</div>
+        <div className="muted small">문항 평균 {fmt1(est.avg)} / 3점{est.partial ? ' · 일부 파트만 반영' : ''}</div>
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ export default function Practice() {
   return (
     <div className="page">
       <div className="page-head">
-        <div><h1>파트별 연습</h1><p className="muted">파트마다 20문제. 답변 후 바로 3점 만점 채점과 피드백을 받아요.</p></div>
+        <div><h1>파트별 연습</h1><p className="muted">파트마다 20문제. 답변 후 바로 채점(Part 5는 5점 만점)과 피드백을 받아요.</p></div>
       </div>
       <LockedNote catalog={data} />
       <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>

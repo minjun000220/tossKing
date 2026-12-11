@@ -26,7 +26,7 @@ export default function Mocks() {
       <div className="page-head">
         <div>
           <h1>모의고사</h1>
-          <p className="muted">실제 시험과 같은 11문항 · 약 20분. 끝나면 문항별 3점 만점 채점과 예상 점수를 보여 줘요. (공개 {open}/30)</p>
+          <p className="muted">실제 시험과 같은 11문항 · 약 20분. 끝나면 문항별 채점(Q1~10 3점, Q11 5점 만점)과 예상 점수를 보여 줘요. (공개 {open}/30)</p>
         </div>
       </div>
       <LockedNote catalog={data} />

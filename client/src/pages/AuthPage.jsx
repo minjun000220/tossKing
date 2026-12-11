@@ -36,11 +36,11 @@ export default function AuthPage({ mode }) {
       <div className="auth-hero">
         <Link to="/"><Logo size={44} /></Link>
         <h1>토익 스피킹,<br />진도대로 차근차근.</h1>
-        <p>강사가 진도에 맞춰 공개한 모의고사와 파트별 연습으로 말하고, 3점 만점 채점과 예상 점수를 바로 확인하세요.</p>
+        <p>강사가 진도에 맞춰 공개한 모의고사와 파트별 연습으로 말하고, 문항별 채점과 예상 점수를 바로 확인하세요.</p>
         <ul>
           <li>난이도별 모의고사 30회 · 파트별 연습 100문제</li>
           <li>Part 1 발음 자동 체크 (무엇으로 들렸는지 표시)</li>
-          <li>문항별 0~3점 채점 · 예상 점수와 등급</li>
+          <li>문항별 채점 (Q11은 5점 만점) · 예상 점수와 등급</li>
           <li>약점 단어 발음 연습 · 답안 템플릿 · 친구와 진행 상황 공유</li>
         </ul>
         <div className="auth-install"><InstallApp className="btn soft" /></div>

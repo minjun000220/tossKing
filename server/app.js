@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getDb, DATA_DIR, DATABASE_URL } from './db.js';
 import { catalog, getItem, ALL_KEYS, units, strategies, PARTS, DIFFS } from './content/index.js';
-import { estimate, estimateFromParts, finalItems } from '../shared/score.js';
+import { estimate, estimateFromParts, finalItems, attemptScore, maxOf, itemMax, r1, scoreOnPartMax } from '../shared/score.js';
 import { toQuestions } from '../shared/questions.js';
 import { gradeWithAI, aiEnabled, aiModel } from './grader.js';
 
@@ -443,8 +443,7 @@ routes.post('/grade', auth, async (req, res) => {
 function summarize(data) {
   const items = finalItems(data);
   const est = estimate(items);
-  const avg = items.length ? items.reduce((s, x) => s + (x.score || 0), 0) / items.length : null;
-  return { score: avg === null ? null : Math.round(avg * 100) / 100, est: est ? est.score : null };
+  return { score: attemptScore(items), est: est ? est.score : null };
 }
 
 routes.post('/attempts', auth, async (req, res) => {
@@ -454,7 +453,10 @@ routes.post('/attempts', auth, async (req, res) => {
   if (kind !== 'word' && !(await canAccess(req.db, req.user, key))) throw new HttpError(403, '공개되지 않은 자료입니다.');
   const data = req.body.data && typeof req.body.data === 'object' ? req.body.data : {};
   if (Array.isArray(data.items)) {
-    data.items = data.items.slice(0, 20).map((x) => ({ ...x, auto: Math.max(0, Math.min(3, Number(x.auto) || 0)), teacher: undefined }));
+    data.items = data.items.slice(0, 20).map((x) => {
+      const max = maxOf(Number(x.part));
+      return { ...x, max, auto: r1(Math.max(0, Math.min(max, Number(x.auto) || 0))), teacher: undefined };
+    });
   }
   let score, est;
   if (kind === 'word') { score = req.body.ok ? 1 : 0; est = null; } else ({ score, est } = summarize(data));
@@ -488,7 +490,7 @@ routes.put('/attempts/:id/review', auth, teacherOnly, async (req, res) => {
   (data.items || []).forEach((x, i) => {
     const v = scores[i];
     if (v === null || v === '') delete x.teacher;
-    else if (v !== undefined) x.teacher = Math.max(0, Math.min(3, Number(v)));
+    else if (v !== undefined) x.teacher = r1(Math.max(0, Math.min(itemMax(x), Number(v) || 0)));
   });
   const { score, est } = summarize(data);
   await req.db.run('UPDATE tk_attempts SET data = ?, score = ?, est = ?, feedback = ?, reviewed_by = ? WHERE id = ?',
@@ -521,7 +523,7 @@ async function progressOf(db, userId) {
     if (a.kind === 'word') { wordTries++; if (a.score >= 1) wordOk++; continue; }
     const data = parse(a.data);
     for (const it of finalItems(data)) {
-      if (partScores[it.part] && partScores[it.part].length < 8 && typeof it.score === 'number') partScores[it.part].push(it.score);
+      if (partScores[it.part] && partScores[it.part].length < 8 && typeof it.score === 'number') partScores[it.part].push(scoreOnPartMax(it));
       for (const m of it.mistakes || []) {
         const w = String(m.word || '').toLowerCase();
         if (!w) continue;
@@ -534,7 +536,7 @@ async function progressOf(db, userId) {
     if (recent.length < 15) recent.push(attemptRow(a));
   }
   const partAvg = {};
-  for (const p of [1, 2, 3, 4, 5]) if (partScores[p].length) partAvg[p] = Math.round((partScores[p].reduce((s, x) => s + x, 0) / partScores[p].length) * 100) / 100;
+  for (const p of [1, 2, 3, 4, 5]) if (partScores[p].length) partAvg[p] = r1(partScores[p].reduce((s, x) => s + x, 0) / partScores[p].length);
   const topMistakes = Object.values(mistakes).sort((a, b) => b.count - a.count).slice(0, 20)
     .map((m) => ({ word: m.word, count: m.count, heard: Object.entries(m.heard).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h]) => h) }));
   return {

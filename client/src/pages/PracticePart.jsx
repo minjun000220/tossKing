@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { maxOf, fmt1 } from '@shared/score.js';
 import { useData } from '../lib/useData.js';
 import { Diff, Loading, DIFF } from '../components/ui.jsx';
 import { LockedNote } from './Mocks.jsx';
@@ -28,7 +29,7 @@ export default function PracticePart() {
                 const done = data.done[x.key];
                 const body = (
                   <>
-                    {done && <span className="done">✓ {done.top ?? ''}/3</span>}
+                    {done && <span className="done">✓ {done.top != null ? fmt1(done.top) : ''}/{maxOf(part)}</span>}
                     <span className="muted small">#{x.idx}</span>
                     <h3>{x.released ? '' : '🔒 '}{x.title}</h3>
                     <div className="meta"><Diff d={x.difficulty} />{done ? ` ${done.n}회` : ''}</div>

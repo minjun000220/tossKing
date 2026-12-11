@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { EstimateBig, PART_NAMES, fmtDate, Pts } from './ui.jsx';
+import { maxOf, attemptMax, fmt1 } from '@shared/score.js';
 
 export default function ProgressView({ p, linkAttempts = true, onAddWord }) {
   const pr = p.practice || {};
@@ -19,13 +20,13 @@ export default function ProgressView({ p, linkAttempts = true, onAddWord }) {
 
       <div className="two-col" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
         <section className="card">
-          <h3 style={{ marginBottom: 14 }}>파트별 평균 (3점 만점)</h3>
+          <h3 style={{ marginBottom: 14 }}>파트별 평균 (Part 5 는 5점 만점, 나머지 3점 만점)</h3>
           <div className="bars">
             {[1, 2, 3, 4, 5].map((n) => (
               <div className="bar-row" key={n}>
                 <span>P{n} {PART_NAMES[n]}</span>
-                <div className="track"><i style={{ width: `${((p.partAvg[n] || 0) / 3) * 100}%` }} /></div>
-                <b>{p.partAvg[n] ?? '—'}</b>
+                <div className="track"><i style={{ width: `${((p.partAvg[n] || 0) / maxOf(n)) * 100}%` }} /></div>
+                <b>{p.partAvg[n] != null ? `${fmt1(p.partAvg[n])}/${maxOf(n)}` : '—'}</b>
               </div>
             ))}
           </div>
@@ -42,7 +43,7 @@ export default function ProgressView({ p, linkAttempts = true, onAddWord }) {
                   <span className={`badge ${a.kind === 'mock' ? 'd-hard' : 'd-medium'}`}>{a.kind === 'mock' ? '모의고사' : `P${a.part}`}</span>
                   <span className="grow ellipsis">{a.title || a.item_key}</span>
                   {a.reviewed && <span className="badge b-teacher">강사</span>}
-                  <Pts score={a.score} />
+                  <Pts score={a.score} max={attemptMax(a)} />
                   <b style={{ minWidth: 48, textAlign: 'right' }}>{a.est ?? '—'}</b>
                   <span className="muted small" style={{ minWidth: 80, textAlign: 'right' }}>{fmtDate(a.created_at)}</span>
                 </>

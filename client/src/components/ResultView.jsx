@@ -3,8 +3,9 @@ import { api } from '../lib/api.js';
 import CompareView from './CompareView.jsx';
 import { Pts, PART_NAMES, EstimateBig } from './ui.jsx';
 import { estimateItems } from '../lib/scoring.js';
+import { itemMax, fmt1 } from '@shared/score.js';
 
-// 채점 결과: 문항별 0~3점 + 예상 점수
+// 채점 결과: 문항별 0~3점 (Part 5 는 0~5점) + 예상 점수
 export default function ResultView({ items, questions = [], audios = [], grader, studentId, review, onReview }) {
   const [added, setAdded] = useState({});
   const est = estimateItems(items);
@@ -27,6 +28,7 @@ export default function ResultView({ items, questions = [], audios = [], grader,
       {items.map((it, i) => {
         const q = questions[i] || {};
         const final = typeof it.teacher === 'number' ? it.teacher : it.auto;
+        const max = itemMax(it);
         return (
           <div className="result-q" key={i}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -35,8 +37,8 @@ export default function ResultView({ items, questions = [], audios = [], grader,
                 <b>Part {it.part} · {PART_NAMES[it.part]}</b>
               </div>
               <div className="row">
-                <Pts score={final} /> <b>{final} / 3</b>
-                {typeof it.teacher === 'number' && <span className="muted small">(자동 {it.auto})</span>}
+                <Pts score={final} max={max} /> <b>{fmt1(final)} / {max}</b>
+                {typeof it.teacher === 'number' && <span className="muted small">(자동 {fmt1(it.auto)})</span>}
               </div>
             </div>
             {(q.question || it.prompt) && it.part !== 1 && <p className="muted small">{q.question || it.prompt}</p>}
@@ -66,8 +68,8 @@ export default function ResultView({ items, questions = [], audios = [], grader,
               <div className="row">
                 <span className="small muted">강사 점수</span>
                 <select value={review.scores[i] ?? ''} onChange={(e) => onReview({ ...review, scores: { ...review.scores, [i]: e.target.value === '' ? '' : Number(e.target.value) } })}>
-                  <option value="">자동 점수 사용 ({it.auto})</option>
-                  {[0, 1, 2, 3].map((v) => <option key={v} value={v}>{v}점</option>)}
+                  <option value="">자동 점수 사용 ({fmt1(it.auto)})</option>
+                  {Array.from({ length: max * 2 + 1 }, (_, k) => k / 2).map((v) => <option key={v} value={v}>{v.toFixed(1)}점</option>)}
                 </select>
               </div>
             )}

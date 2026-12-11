@@ -67,7 +67,7 @@ export default function Landing() {
 
       <section className="l-hero">
         <h1>토익 스피킹,<br /><em>말하고 바로 채점</em>받으세요.</h1>
-        <p>강사가 진도에 맞춰 공개하는 모의고사와 파트별 연습. 답변마다 3점 만점으로 채점하고 예상 점수와 등급까지 알려 드려요.</p>
+        <p>강사가 진도에 맞춰 공개하는 모의고사와 파트별 연습. 답변마다 실제 시험 기준(Q1~10 3점, Q11 5점 만점)으로 채점하고 예상 점수와 등급까지 알려 드려요.</p>
         <div className="row">
           <Link className="btn primary" to="/signup">무료로 시작하기</Link>
           <Link className="btn ghost" to="/login">이미 계정이 있어요</Link>
@@ -76,7 +76,7 @@ export default function Landing() {
           <div><b>30회</b><span>난이도별 모의고사</span></div>
           <div><b>100+</b><span>파트별 연습 문제</span></div>
           <div><b>120</b><span>발음 집중 단어</span></div>
-          <div><b>0~3점</b><span>문항별 채점</span></div>
+          <div><b>0~5점</b><span>문항별 채점</span></div>
         </div>
       </section>
 
@@ -86,7 +86,7 @@ export default function Landing() {
           <div><span className="ic">📝</span><h3>모의고사 30회</h3><p>기초·중급·고급 10회씩. 실제 시험과 같은 11문항, 같은 준비·답변 시간으로 진행돼요.</p></div>
           <div><span className="ic">🎯</span><h3>파트별 연습</h3><p>Part 1~5 각 20문제. 연습 모드에서는 질문을 보며, 실전 모드에서는 실제 시험처럼 Part 4 질문은 듣기로만.</p></div>
           <div><span className="ic">🔎</span><h3>Part 1 발음 자동 체크</h3><p>읽은 지문을 컴퓨터가 받아 적어, 어떤 단어를 무엇으로 들었는지 짚어 주고 교정 팁을 줘요.</p></div>
-          <div><span className="ic">📊</span><h3>3점 만점 채점 + 예상 점수</h3><p>문항마다 0~3점으로 채점하고 200점 환산 예상 점수·등급(AL, IH, IM…)을 보여 줘요.</p></div>
+          <div><span className="ic">📊</span><h3>문항별 채점 + 예상 점수</h3><p>문항마다 0~3점(Q11은 0~5점), 소수점 한 자리로 채점하고 200점 환산 예상 점수·등급(AL, IH, IM…)을 보여 줘요.</p></div>
           <div><span className="ic">🗣️</span><h3>약점 단어 발음 연습</h3><p>R/L, F/P, TH, 강세 단어 등 10개 단원. 강사가 학생별 약점 단어를 추가해 줘요.</p></div>
           <div><span className="ic">🧩</span><h3>답안 템플릿 저장</h3><p>파트별 전략과 나만의 답변 틀을 저장하고, 연습할 때 옆에 띄워 보세요.</p></div>
           <div><span className="ic">👩‍🏫</span><h3>강사 진도 관리</h3><p>자료는 강사가 진도에 맞게 공개해요. 학생별로 따로 열어 줄 수도 있어요.</p></div>
@@ -100,7 +100,7 @@ export default function Landing() {
           <div><h3>회원가입</h3><p>학생 또는 강사로 가입해요.</p></div>
           <div><h3>강사와 연결</h3><p>학생이 강사 아이디로 요청 → 강사가 수락.</p></div>
           <div><h3>진도별 자료 공개</h3><p>강사가 모의고사·연습·단어 단원을 열어 줘요.</p></div>
-          <div><h3>말하고 채점받기</h3><p>답변 → 3점 만점 채점 → 예상 점수. 강사가 점수와 피드백을 보완해요.</p></div>
+          <div><h3>말하고 채점받기</h3><p>답변 → 문항별 채점 → 예상 점수. 강사가 점수와 피드백을 보완해요.</p></div>
         </div>
       </section>
 
