@@ -179,7 +179,9 @@ async function startLocalCapture() {
   releaseMic();
   const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const chunks = [];
-  const recorder = new MediaRecorder(s);
+  // 녹음 형식도 opicclass(아이폰 홈 화면 앱에서 확인됨)와 같게
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+  const recorder = new MediaRecorder(s, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   recorder.start(1000);
   preloadLocal(); // 말하는 동안 모델을 미리 불러 둔다
@@ -189,7 +191,7 @@ async function startLocalCapture() {
     async stop(onProgress) {
       const duration = (Date.now() - started) / 1000;
       const blob = await new Promise((resolve) => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/mp4' }));
+        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || mime || 'audio/webm' }));
         try { if (recorder.state !== 'inactive') recorder.stop(); else recorder.onstop(); } catch { resolve(new Blob(chunks)); }
       });
       s.getTracks().forEach((t) => t.stop());
