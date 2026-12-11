@@ -1,4 +1,5 @@
 import { useLocalStt, preloadLocal, transcribeLocal } from './localStt.js';
+export { useLocalStt };
 import { useEffect, useState } from 'react';
 
 // ---------- TTS (브라우저 내장 Web Speech API) ----------
@@ -67,6 +68,7 @@ let actx = null;
 export function beep(freq = 880, ms = 350) {
   try {
     actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
     const o = actx.createOscillator();
     const g = actx.createGain();
     o.frequency.value = freq;
@@ -86,8 +88,7 @@ export const isMobile = typeof navigator !== 'undefined'
   && (/Android|iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 export const recSupported = !isMobile && typeof window !== 'undefined' && !!(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
 
-// 브라우저 음성 인식이 안 되는 곳(아이폰 홈 화면 앱, 삼성 인터넷 등)은 기기 내장 인식(Whisper)으로 받아 적는다
-export { useLocalStt };
+// 브라우저 음성 인식이 안 되는 곳(아이폰, 삼성 인터넷 등)은 기기 내장 인식(Whisper)으로 받아 적는다
 export const voiceOK = srSupported || useLocalStt;
 
 let stream = null;
@@ -173,11 +174,25 @@ export async function startCapture() {
 }
 
 // 기기 내장 인식: 녹음했다가 멈추면 휴대폰 안에서 글자로 바꾼다. stop(onProgress) → { transcript, audioUrl, duration }
-async function startLocalCapture() {
-  const started = Date.now();
-  // 아이폰: 질문 음성을 트는 동안 마이크가 열려 있으면 녹음이 무음이 될 수 있어서, 답변마다 새로 연다 (opicclass 와 같게)
+// 아이폰: 소리(질문 음성·효과음)가 재생 중이면 녹음이 무음이 될 수 있어서, 녹음 전에 모두 멈춘다
+async function quietAudio() {
+  stopSpeaking();
+  await new Promise((r) => setTimeout(r, 350)); // 삐 소리가 끝날 때까지
+  try { if (actx && actx.state === 'running') await actx.suspend(); } catch { /* */ }
+}
+// 쓸 수 있는 마이크: 시작 버튼을 누를 때 연 마이크가 살아 있으면 그대로, 아니면 새로 연다
+async function liveMic() {
+  const ok = stream && stream.getAudioTracks().some((t) => t.readyState === 'live' && !t.muted);
+  if (ok) return stream;
   releaseMic();
-  const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  return stream;
+}
+
+async function startLocalCapture() {
+  await quietAudio();
+  const started = Date.now();
+  const s = await liveMic();
   const chunks = [];
   // 녹음 형식도 opicclass(아이폰 홈 화면 앱에서 확인됨)와 같게
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
@@ -194,7 +209,6 @@ async function startLocalCapture() {
         recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || mime || 'audio/webm' }));
         try { if (recorder.state !== 'inactive') recorder.stop(); else recorder.onstop(); } catch { resolve(new Blob(chunks)); }
       });
-      s.getTracks().forEach((t) => t.stop());
       const audioUrl = URL.createObjectURL(blob);
       try {
         return { transcript: (await transcribeLocal(blob, onProgress)).replace(/\s+/g, ' ').trim(), audioUrl, duration };

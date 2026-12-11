@@ -50,7 +50,7 @@ export function preloadLocal(onProgress) {
 }
 
 // 녹음 파일 → 16kHz 모노 PCM
-async function toPcm16k(blob) {
+export async function toPcm16k(blob) {
   const AC = window.AudioContext || window.webkitAudioContext;
   const ctx = new AC();
   let buf;
@@ -92,10 +92,14 @@ async function toPcm16k(blob) {
   }
 }
 
+// 녹음 크기(가장 큰 소리). 0 에 가까우면 마이크가 소리를 못 받은 것
+export const peakOf = (pcm) => { let m = 0; for (let i = 0; i < pcm.length; i++) { const v = Math.abs(pcm[i]); if (v > m) m = v; } return m; };
+
 export async function transcribeLocal(blob, onProgress) {
   progressFn = onProgress || null;
   const pcm = await toPcm16k(blob);
   if (pcm.length < 16000 * 0.3) return '';
+  if (peakOf(pcm) < 0.003) throw new Error('녹음된 소리가 없어요 (마이크 입력 없음)');
   const r = await send({ type: 'run', audio: pcm }, [pcm.buffer]);
   // 조용한 녹음이면 Whisper 가 [BLANK_AUDIO], (music) 같은 표시를 돌려준다 → 빼기
   return (r.text || '').replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, ' ').replace(/\s+/g, ' ').trim();

@@ -119,7 +119,7 @@ export default function QuestionRunner({ q, mode, label, onDone, editable, readI
 
       {phase === 'type' && (
         <div className="card">
-          <p className="muted small">{result?.error || '이 브라우저는 음성 인식을 지원하지 않아요 (크롬/엣지 권장).'} 채점을 위해 방금 말한 내용을 입력하세요.</p>
+          <p className="muted small">{result?.error || '이 브라우저는 음성 인식을 지원하지 않아요 (크롬/엣지 권장).'} 채점을 위해 방금 말한 내용을 입력하세요. <a href="/mic-test">🔧 음성 인식 점검</a></p>
           {result?.audioUrl && <audio controls src={result.audioUrl} />}
           <textarea rows={4} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="내가 말한 내용" />
           <div className="row end"><button className="btn primary" onClick={() => { setPhase('done'); onDone({ ...result, transcript: typed }); }}>제출</button></div>
