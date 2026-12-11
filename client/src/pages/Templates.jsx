@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useData } from '../lib/useData.js';
@@ -25,6 +26,29 @@ function Editor({ init, onSave, onCancel, teacher }) {
   );
 }
 
+// 인쇄용 화면: 템플릿마다 한 페이지씩. 인쇄 창에서 "PDF로 저장"을 고르면 PDF 파일이 된다.
+function PrintSheet({ list, onDone }) {
+  useEffect(() => {
+    const done = () => onDone();
+    window.addEventListener('afterprint', done);
+    const t = setTimeout(() => window.print(), 50);
+    return () => { clearTimeout(t); window.removeEventListener('afterprint', done); };
+  }, [list]);
+  return createPortal(
+    <div className="print-sheet">
+      {list.map((t, i) => (
+        <section className="print-page" key={i}>
+          <div className="print-meta">TossKing · 답안 템플릿 · Part {t.part} {PART_NAMES[t.part]}</div>
+          <h1>{t.title}</h1>
+          {t.by && <div className="print-by">{t.by}</div>}
+          <pre>{t.body}</pre>
+        </section>
+      ))}
+    </div>,
+    document.body,
+  );
+}
+
 export default function Templates() {
   const { user } = useAuth();
   const teacher = user.role === 'teacher';
@@ -32,6 +56,7 @@ export default function Templates() {
   const part = Number(sp.get('part')) || 1;
   const { data, reload } = useData('/api/templates');
   const [editing, setEditing] = useState(null);
+  const [printList, setPrintList] = useState(null);
 
   if (!data) return <Loading />;
   const st = data.strategies[part];
@@ -44,12 +69,24 @@ export default function Templates() {
   const del = async (id) => { if (confirm('이 템플릿을 삭제할까요?')) { await api.del(`/api/templates/${id}`); reload(); } };
   const mine = data.mine.filter((t) => t.part === part);
   const shared = data.shared.filter((t) => t.part === part);
+  const byOf = (t) => (t.author ? `${t.author} ${t.author_role === 'teacher' ? '선생님' : '학생'}` : '');
+  // 인쇄 목록: 파트 순서대로 내 템플릿 → 공유 템플릿 (템플릿이 하나도 없는 파트는 기본 템플릿)
+  const listFor = (parts) => parts.flatMap((p) => {
+    const own = [...data.mine, ...data.shared].filter((t) => t.part === p).map((t) => ({ ...t, by: byOf(t) }));
+    return own.length ? own : [{ part: p, title: `Part ${p} 기본 템플릿`, body: data.strategies[p].template }];
+  });
+  const printOne = (t) => setPrintList([{ ...t, by: byOf(t) }]);
 
   return (
     <div className="page">
+      {printList && <PrintSheet list={printList} onDone={() => setPrintList(null)} />}
       <div className="page-head">
         <div><h1>답안 템플릿 · 전략</h1><p className="muted">파트별 전략을 보고, 나만의 답변 틀을 저장하세요. 연습 화면 옆에 자동으로 떠요.</p></div>
-        <button className="btn primary" onClick={() => setEditing({ part, title: '', body: st.template, shared: teacher })}>+ 새 템플릿</button>
+        <div className="row">
+          <button className="btn ghost" onClick={() => setPrintList(listFor([part]))}>🖨️ Part {part} PDF</button>
+          <button className="btn ghost" onClick={() => setPrintList(listFor([1, 2, 3, 4, 5]))}>🖨️ 전체 PDF</button>
+          <button className="btn primary" onClick={() => setEditing({ part, title: '', body: st.template, shared: teacher })}>+ 새 템플릿</button>
+        </div>
       </div>
       <div className="seg">
         {[1, 2, 3, 4, 5].map((n) => <button key={n} className={n === part ? 'on' : ''} onClick={() => setSp({ part: n })}>Part {n}</button>)}
@@ -66,6 +103,7 @@ export default function Templates() {
                 <b>{t.title}</b>
                 <div className="row">
                   {teacher && t.shared ? <span className="badge b-teacher">학생 공유 중</span> : null}
+                  <button className="btn ghost xs" onClick={() => printOne(t)}>🖨️ PDF</button>
                   <button className="btn ghost xs" onClick={() => setEditing({ ...t, shared: !!t.shared })}>수정</button>
                   <button className="btn ghost xs danger" onClick={() => del(t.id)}>삭제</button>
                 </div>
@@ -81,6 +119,7 @@ export default function Templates() {
                 <b>{t.title}</b>
                 <div className="row">
                   <span className="badge b-teacher">{t.author} {t.author_role === 'teacher' ? '선생님' : '학생'}</span>
+                  <button className="btn ghost xs" onClick={() => printOne(t)}>🖨️ PDF</button>
                   <button className="btn ghost xs" onClick={() => setEditing({ ...t, shared: !!t.shared })}>수정</button>
                   <button className="btn ghost xs" onClick={() => setEditing({ part, title: `${t.title} (내 버전)`, body: t.body, shared: teacher })}>내 템플릿으로 복사</button>
                 </div>
@@ -97,7 +136,10 @@ export default function Templates() {
           <div className="tpl">
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <b>기본 템플릿</b>
-              <button className="btn soft xs" onClick={() => setEditing({ part, title: `Part ${part} 내 템플릿`, body: st.template, shared: teacher })}>복사해서 편집</button>
+              <div className="row">
+                <button className="btn ghost xs" onClick={() => printOne({ part, title: `Part ${part} 기본 템플릿`, body: st.template })}>🖨️ PDF</button>
+                <button className="btn soft xs" onClick={() => setEditing({ part, title: `Part ${part} 내 템플릿`, body: st.template, shared: teacher })}>복사해서 편집</button>
+              </div>
             </div>
             <pre>{st.template}</pre>
           </div>

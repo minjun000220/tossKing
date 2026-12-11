@@ -436,3 +436,18 @@ audio { width: 100%; max-width: 420px; height: 36px; }
 .admin-toggle { border: 0; background: none; font-size: 14px; color: var(--sub); width: 22px; cursor: pointer; }
 .avatar.sm { width: 30px; height: 30px; font-size: 13px; }
 .scene .credit { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: #fff; background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; }
+
+/* 답안 템플릿 인쇄(PDF): 인쇄할 때는 인쇄용 화면만, 템플릿마다 한 페이지 */
+.print-sheet { display: none; }
+@media print {
+  @page { size: A4; margin: 18mm 16mm; }
+  body { background: #fff !important; }
+  body > #root { display: none !important; }
+  .print-sheet { display: block; color: #111; }
+  .print-page { break-after: page; page-break-after: always; }
+  .print-page:last-child { break-after: auto; page-break-after: auto; }
+  .print-meta { font-size: 10pt; color: #666; border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 14px; }
+  .print-page h1 { font-size: 18pt; margin: 0 0 6px; }
+  .print-by { font-size: 10.5pt; color: #555; margin-bottom: 12px; }
+  .print-page pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12pt; line-height: 1.75; margin: 0; }
+}
