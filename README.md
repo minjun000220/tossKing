@@ -11,7 +11,7 @@
 - **파트별 연습**: Part 1~5 각 20문제(난이도 표시). 모범 답안 제공.
 - **Part 1 발음 자동 체크**: 지문을 읽으면 브라우저 음성 인식으로 받아 적어 단어 단위로 비교 → 어떤 단어가 **무엇으로 들렸는지** 표시하고, R/L·F/P·V/B·TH·Z/J·끝소리(-s, -ed) 등 원인별 교정 팁을 줍니다. 틀린 단어는 한 번에 약점 단어로 추가.
 - **채점 (3점 만점) + 예상 점수**
-  - `OPENAI_API_KEY` 가 있으면 **AI 채점**(문항별 점수, 한국어 피드백, 교정 표현, 개선 답안).
+  - AI 설정(`AI_PROXY_URL`+`AI_PROXY_KEY` 또는 `OPENAI_API_KEY`)이 있으면 **AI 채점**(문항별 점수, 한국어 피드백, 교정 표현, 개선 답안).
   - 키가 없거나 AI 호출이 실패하면 **자체 채점**(발음 정확도, 답변 길이·속도, 질문/사진/표 정보 관련도, 연결어 사용 등)으로 자동 전환.
   - 실제 시험 구성(문항 수, Q11 가중치)으로 200점 환산 → AH / AM / AL / IH / IM3 … 등급.
   - 강사는 학생 기록에서 문항별 점수를 고치고 피드백을 남길 수 있고, 고친 점수가 예상 점수에 반영됩니다.
@@ -31,7 +31,8 @@ opicclass 와 같은 방식입니다. Vercel은 서버리스라 **Postgres 데�
 2. **Storage** 탭 → **Create Database** → **Neon (Serverless Postgres)** → 프로젝트에 Connect (`DATABASE_URL` 자동 추가).
 3. **Settings → Environment Variables**
    - `JWT_SECRET`: 길고 무작위인 문자열 (권장)
-   - `OPENAI_API_KEY`: AI 채점을 쓰려면 입력. 없으면 자체 채점.
+   - `AI_PROXY_URL` + `AI_PROXY_KEY`: 아벤어학원 레벨테스트 사이트의 AI 로 채점 (권장). 또는 `OPENAI_API_KEY` 로 직접.
+  - 둘 다 없으면 자체 채점.
    - `OPENAI_MODEL` (선택): 기본 `gpt-4o-mini`
 4. **Deployments → Redeploy** (환경 변수는 다시 배포해야 적용됩니다).
 5. `/api/health` → `{"ok":true,"db":"postgres"}`, `/api/config` → `{"aiGrading":true,...}` 이면 성공.
@@ -63,7 +64,9 @@ npm run dev:client   # Vite :5173 (/api 를 :3000 으로 프록시)
 | `DATABASE_URL` | Postgres 접속 주소 (`POSTGRES_URL` 도 인식). 없으면 SQLite. Vercel 필수 |
 | `DATA_DIR` | SQLite 저장 폴더 (기본 `./data`) |
 | `JWT_SECRET` | 로그인 토큰 서명 키 (권장) |
-| `OPENAI_API_KEY` | 있으면 AI 채점, 없으면 자체 채점 (`OPEN_AI_KEY` 도 인식) |
+| `AI_PROXY_URL` | 아벤어학원 레벨테스트 사이트 주소 (예: `https://xxx.vercel.app`). `AI_PROXY_KEY` 와 함께 넣으면 그 사이트의 AI 로 채점 (OpenAI 키 필요 없음) |
+| `AI_PROXY_KEY` | 레벨테스트 사이트의 `PARTNER_API_KEYS` 에 등록한 이 사이트용 키 |
+| `OPENAI_API_KEY` | (AI_PROXY 대신) OpenAI 를 직접 쓸 때. 둘 다 없으면 자체 채점 (`OPEN_AI_KEY` 도 인식) |
 | `OPENAI_MODEL` | AI 채점 모델 (기본 `gpt-4o-mini`) |
 | `ADMIN_PASSWORD` | (선택) 최고 관리자(`minjun0220`) 비밀번호를 이 값으로 재설정 |
 | `OPENAI_BASE_URL` | OpenAI 호환 API 주소 (기본 `https://api.openai.com/v1`) |
