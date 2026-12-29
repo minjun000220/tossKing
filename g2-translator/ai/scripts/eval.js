@@ -35,7 +35,7 @@ if (mode === 'translate') {
 } else if (mode === 'speech') {
   const dir = process.argv[3];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.wav')).sort()) {
-    await timed(f, () => e.stt.transcribe(decodeAudio(fs.readFileSync(path.join(dir, f)))), (r) => r.text && f.startsWith(r.lang));
+    await timed(f, () => e.stt.transcribe(decodeAudio(fs.readFileSync(path.join(dir, f)))).then(({ voice, ...r }) => r), (r) => r.text && f.startsWith(r.lang));
   }
 } else if (mode === 'suggest') {
   const LINES = process.argv[3] ? [process.argv.slice(3).join(' ')] : ['Do you have any allergies?', 'So, what do you do for a living?', 'Your total is $32.50. Would you like a bag?', "I'm so sorry, but we're fully booked tonight.", 'How long are you staying in the US?', 'My dog passed away last week.', 'Could you help me move this table?', 'What do you think about our new proposal?',
