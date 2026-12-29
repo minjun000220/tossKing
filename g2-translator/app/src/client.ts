@@ -1,7 +1,7 @@
 // AI 서버와의 실시간 연결. 끊기면 스스로 다시 붙는다.
 import type { ServerEvent } from './controller.ts';
 
-export type Settings = { server: string; token: string; lang: string };
+export type Settings = { server: string; token: string; lang: string; reply: string; show: 'pron' | 'both' };
 
 export class Client {
   #ws: WebSocket | null = null;
@@ -27,7 +27,7 @@ export class Client {
     try { ws = new WebSocket(`${this.settings.server.replace(/^http/, 'ws').replace(/\/+$/, '')}/live`); } catch { this.onState(false, 'AI 주소가 잘못되었어요'); return; }
     this.#ws = ws;
     let problem = ''; let ready = false;
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: this.settings.token, lang: this.settings.lang }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: this.settings.token, lang: this.settings.lang, reply: this.settings.reply }));
     ws.onmessage = (m) => {
       if (this.#ws !== ws) return;
       const e = JSON.parse(m.data);
@@ -47,6 +47,8 @@ export class Client {
   send(m: object) { if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(m)); }
 
   setLang(lang: string) { this.settings.lang = lang; this.send({ type: 'lang', lang }); }
+
+  setReply(lang: string) { this.settings.reply = lang; this.send({ type: 'reply_lang', lang }); }
 
   audio(pcm: Uint8Array, role = '') {
     const ws = this.#ws;

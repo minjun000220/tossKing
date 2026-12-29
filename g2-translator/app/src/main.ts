@@ -1,6 +1,7 @@
 import { Client, type Settings } from './client.ts';
-import { Controller, type Gesture, type Screen, type ServerEvent } from './controller.ts';
+import { Controller, ENROLL, type Gesture, type Screen, type ServerEvent } from './controller.ts';
 import { Glasses } from './glasses.ts';
+import { LAYOUT, texts } from './layout.ts';
 import { Mic } from './mic.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -20,6 +21,8 @@ const settings: Settings = {
   server: saved.server || import.meta.env.VITE_SERVER || location.origin,
   token: saved.token || '',
   lang: saved.lang || '',
+  reply: saved.reply || 'auto',
+  show: saved.show || 'pron',
 };
 // QR 로 열었을 때는 QR 에 담긴 암호와 이 화면을 보내 준 서버를 쓴다
 if (params.has('token')) {
@@ -31,14 +34,14 @@ keep();
 
 const client = new Client(settings, onEvent, (online, problem) => { app.connection(online, problem); draw(); if (online) void loadMemory(); });
 const app = new Controller((c) => client.send(c));
+app.pronOnly = settings.show === 'pron';
 
 // ---------- 안경 화면 ----------
-const LINES: Record<Screen['kind'], [number, number, number][]> = { home: [[0, 114, 1], [116, 142, 0.85], [258, 30, 0.6]], answer: [[0, 256, 1], [258, 30, 0.6]] };
 function drawLens(s: Screen) {
-  const parts = s.kind === 'home' ? [s.heard, s.choices, s.status] : [s.body, s.status];
-  $('lens').replaceChildren(...LINES[s.kind].map(([y, h, o], i) => {
+  const parts = texts(s);
+  $('lens').replaceChildren(...LAYOUT[s.kind].map((b, i) => {
     const d = el('div', parts[i]);
-    d.style.cssText = `top:${(y / 288) * 100}%;height:${(h / 288) * 100}%;opacity:${o}`;
+    d.style.cssText = `left:${(b.x / 576) * 100}%;width:${(b.w / 576) * 100}%;top:${(b.y / 288) * 100}%;height:${(b.h / 288) * 100}%;opacity:${0.2 + b.color * 0.2}`;
     return d;
   }));
 }
@@ -55,7 +58,9 @@ function gesture(g: Gesture) {
 function onEvent(e: ServerEvent) {
   app.receive(e);
   if (e.type === 'heard') log(`상대방${e.langName ? ` · ${e.langName}` : ''}`, e.ko, e.text === e.ko ? '' : e.text);
-  if (e.type === 'mine' && e.ko) log('나', e.ko, '');
+  if (e.type === 'mine' && e.ko) { log('나', e.ko, e.pron ? `${e.text}\n${e.pron}` : ''); void loadMemory(); }
+  if (e.type === 'enrolled') void loadMemory().then(() => { if (!e.ok) $('voice').textContent = '너무 짧거나 잘 안 들렸습니다. 조용한 곳에서 한 번 더 읽어 주세요.'; });
+  if (e.type === 'cancelled') void loadMemory();
   if (e.type === 'answer') { log('나', e.ko, `${e.en}\n${e.pron}`); void loadMemory(); }
   draw();
 }
@@ -78,7 +83,9 @@ async function api(path: string, init: RequestInit = {}) {
 const LEVEL: Record<string, string> = { formal: '격식체(-습니다)', polite: '해요체', casual: '반말' };
 async function loadMemory() {
   try {
-    const { style, items } = await api('/memory');
+    const { style, items, voice } = await api('/memory');
+    $('voice').textContent = voice ? '등록됨. 목소리로 나와 상대방을 구분합니다.' : '아직 등록하지 않았습니다. 등록하면 나와 상대방을 목소리로 구분합니다.';
+    $('forget').hidden = !voice;
     $('style').textContent = style
       ? `${style.samples}문장을 보고 배운 말투: ${LEVEL[style.level]}, 평균 ${style.length}자${style.openers.length ? `\n자주 쓰는 첫마디: ${style.openers.join(', ')}` : ''}${style.endings.length ? `\n자주 쓰는 끝맺음: ${style.endings.join(', ')}` : ''}`
       : '한국어로 3문장 이상 말하면 말투를 배우기 시작합니다.';
@@ -108,6 +115,17 @@ $<HTMLFormElement>('kakao').onsubmit = async (ev) => {
 // ---------- 설정 ----------
 $<HTMLSelectElement>('lang').value = settings.lang;
 $('lang').onchange = () => { client.setLang($<HTMLSelectElement>('lang').value); keep(); };
+$<HTMLSelectElement>('reply').value = settings.reply;
+$('reply').onchange = () => { client.setReply($<HTMLSelectElement>('reply').value); keep(); };
+$<HTMLSelectElement>('show').value = settings.show;
+$('show').onchange = () => { settings.show = $<HTMLSelectElement>('show').value as Settings['show']; app.pronOnly = settings.show === 'pron'; keep(); draw(); };
+let micOn = () => true;
+$('enroll').onclick = () => {
+  if (!app.online || !micOn()) { $('voice').textContent = app.online ? '먼저 마이크를 켜 주세요.' : 'AI 에 연결된 뒤에 눌러 주세요.'; return; }
+  $('voice').textContent = `끊지 말고 읽어 주세요: "${ENROLL}"`;
+  client.send({ type: 'enroll_start' });
+};
+$('forget').onclick = async () => { try { await api('/voice', { method: 'DELETE' }); } catch (e) { $('voice').textContent = message(e); return; } void loadMemory(); };
 $<HTMLInputElement>('url').value = settings.server;
 $<HTMLInputElement>('token').value = settings.token;
 $<HTMLFormElement>('server').onsubmit = (ev) => {
@@ -126,6 +144,7 @@ if (glasses) {
   $('lab').hidden = false;
   const mic = new Mic(); const button = $('mic'); const device = $<HTMLSelectElement>('device');
   let on = false;
+  micOn = () => on;
   const start = async () => {
     try {
       await mic.start(device.value, (pcm) => client.audio(pcm));

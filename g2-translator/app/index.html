@@ -32,12 +32,21 @@
       </form>
     </section>
 
-    <section>
+    <section id="choices">
       <label for="lang">상대방 언어</label>
       <select id="lang">
         <option value="">자동 감지</option><option value="en">영어</option><option value="zh">중국어</option><option value="ja">일본어</option>
         <option value="es">스페인어</option><option value="fr">프랑스어</option><option value="de">독일어</option><option value="ru">러시아어</option>
       </select>
+      <label for="reply">내가 답변할 언어</label>
+      <select id="reply">
+        <option value="auto">상대방 언어에 맞춤</option><option value="en">영어</option><option value="zh">중국어</option><option value="ja">일본어</option>
+        <option value="es">스페인어</option><option value="fr">프랑스어</option><option value="de">독일어</option><option value="ru">러시아어</option>
+      </select>
+      <label for="show">답변 표시</label>
+      <select id="show"><option value="pron">발음만</option><option value="both">뜻과 발음</option></select>
+      <span>내 목소리</span>
+      <div class="voice"><button id="enroll">목소리 등록</button> <button id="forget" hidden>지우기</button><p id="voice" role="status"></p></div>
     </section>
 
     <section>

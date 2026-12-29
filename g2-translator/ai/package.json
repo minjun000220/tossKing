@@ -14,8 +14,11 @@
     "eval": "node scripts/eval.js"
   },
   "dependencies": {
+    "@sglkc/kuromoji": "^1.1.0",
     "cmu-pronouncing-dictionary": "^3.0.0",
+    "espeak-ng": "^1.0.2",
     "node-llama-cpp": "^3.22.5",
+    "pinyin-pro": "^3.29.5",
     "sherpa-onnx-node": "^2.0.4",
     "ws": "^8.23.4"
   }

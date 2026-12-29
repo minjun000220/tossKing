@@ -12,6 +12,7 @@ test('표준 표기가 아니라 이어지는 소리로 적는다', () => same([
   ['Can I get a cup of water, please?', '캐나이 게러 커퍼브 워럴, 플리즈?'],
   ['Let me think about it.', '레미 띵커바우릿.'],
   ["Sorry, I didn't catch that.", '싸뤼, 아이 디든 캐치 댓.'],
+  ["I can't make it.", '아이 캔트 메이킷.'],
   ['I just got here.', '아이 저스 갓 히얼.'],
 ]));
 

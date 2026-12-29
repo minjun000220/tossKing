@@ -22,7 +22,8 @@ class Gain {
 
 export class Live {
   // emit(event) 로 결과를 내보낸다
-  constructor(engine, vadModel, emit, { lang = '' } = {}) {
+  constructor(engine, vadModel, emit, { lang = '', reply = '' } = {}) {
+    if (reply) engine.setReply(reply);
     Object.assign(this, { engine, emit, lang });
     this.vads = { listen: new Vad(vadModel, { silence: 0.6, maxSpeech: 12 }), say: new Vad(vadModel, { silence: 1.3, maxSpeech: 30 }) };
     this.roles = { self: 0, other: 0 };
@@ -32,6 +33,9 @@ export class Live {
 
   // 링을 누름: 여기서부터는 내 답변(한국어)으로 듣는다. 잠시 조용하면 저절로 끝난다.
   sayStart() { this.#end(this.vads[this.mode].flush()); this.#start('say'); this.emit({ type: 'recording' }); }
+
+  // 내 목소리 등록: 화면에 뜬 문장을 읽는 소리로 배운다
+  enrollStart() { this.#end(this.vads[this.mode].flush()); this.#start('say'); this.enrolling = true; this.emit({ type: 'recording', enroll: true }); }
 
   // 링을 다시 누름: 지금까지 말한 것으로 끝낸다
   sayStop() {
@@ -76,6 +80,7 @@ export class Live {
   #start(mode) {
     this.partial?.ctrl.abort(new Error('superseded'));
     this.partial = this.ready = null;
+    this.enrolling = false;
     this.quiet = 0;
     this.loud = 0;
     this.mode = mode;
@@ -118,8 +123,10 @@ export class Live {
 
   #finishSay(found) {
     const audio = found.length ? this.#cut(found[0].start, found.at(-1).end) : null;
+    const enrolling = this.enrolling;
     this.#start('listen');
     this.#run(async () => {
+      if (enrolling) { this.emit({ type: 'enrolled', ok: !!audio && await this.engine.enroll(audio) }); return; }
       this.emit({ type: 'thinking' });
       const r = audio ? await this.engine.say({ audio, onHeard: (ko) => this.emit({ type: 'said', ko }) }) : { ko: '' };
       this.emit(r.ko ? { type: 'answer', ...r } : { type: 'nothing' });
@@ -128,15 +135,18 @@ export class Live {
 
   async #heard({ audio, speaker, text, heard }) {
     const r = await this.engine.hear({ audio, heard, text, lang: this.lang, speaker, onText: (p) => this.emit({ type: 'hearing', ...p }) });
-    if (!r.text) { this.emit({ type: 'quiet' }); return; }
+    if (!r.text) { this.emit({ type: 'quiet' }); if (this.owed && !this.speaking) this.#suggest(); return; }
     this.emit({ type: r.mine ? 'mine' : 'heard', ...r });
-    if (!r.mine) this.#suggest();
+    // 긴 말이 중간에 나뉘었거나 이어서 말하는 중이면, 다 끝난 뒤에 추천한다
+    this.owed = !r.mine;
+    if (!r.mine && !this.speaking) this.#suggest();
   }
 
   // 추천은 기다리지 않는다. 그 사이 상대방이 더 말하면 이전 추천은 버려진다.
   #suggest() {
+    this.owed = false;
     const id = this.suggestion = (this.suggestion || 0) + 1;
-    this.engine.suggest({ onReply: (x) => { if (id === this.suggestion) this.emit({ type: 'reply', id, ...x }); } })
+    this.engine.suggest({ onPron: (x) => { if (id === this.suggestion) this.emit({ type: 'pron', id, ...x }); }, onReply: (x) => { if (id === this.suggestion) this.emit({ type: 'reply', id, ...x }); } })
       .then((replies) => { if (id === this.suggestion) this.emit({ type: 'replies', id, replies }); })
       .catch((e) => { if (e.message !== 'superseded') this.#fail(e); });
   }

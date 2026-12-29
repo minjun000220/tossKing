@@ -37,12 +37,12 @@ export class Memory {
 
   learnMany(list) { const n = list.filter((x) => this.#add(x)).length; this.#save(); return n; }
 
-  #add({ heard = '', ko, en = '', kind }) {
+  #add({ heard = '', ko, en = '', enLang = 'en', kind }) {
     const text = String(ko || '').trim();
     if (!text) return null;
     const same = this.items.find((x) => norm(x.ko) === norm(text) && norm(x.heard) === norm(heard));
-    if (same) { same.count += 1; same.at = Date.now(); if (en) same.en = en; if (kind === 'spoken') same.kind = kind; return same; }
-    const item = { id: randomUUID(), heard, ko: text, en, kind, count: 1, at: Date.now() };
+    if (same) { same.count += 1; same.at = Date.now(); if (en) Object.assign(same, { en, enLang }); if (kind === 'spoken') same.kind = kind; return same; }
+    const item = { id: randomUUID(), heard, ko: text, en, enLang, kind, count: 1, at: Date.now() };
     this.items.push(item);
     if (this.items.length > MAX) this.items.sort((a, b) => a.at - b.at).splice(0, this.items.length - MAX);
     return item;

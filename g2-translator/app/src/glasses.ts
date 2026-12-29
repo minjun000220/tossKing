@@ -4,21 +4,7 @@ import {
   type EvenAppBridge, type EvenHubEvent, type TextContainerProperty,
 } from '@evenrealities/even_hub_sdk';
 import type { Gesture, Screen } from './controller.ts';
-
-type Box = { id: number; name: string; y: number; h: number; color: number };
-// 화면은 576x288, 한 줄 약 27px. 링 조작은 화면마다 한 칸(capture)만 받을 수 있다.
-const HOME: Box[] = [
-  { id: 1, name: 'heard', y: 0, h: 114, color: 4 },
-  { id: 2, name: 'choices', y: 116, h: 142, color: 3 },
-  { id: 3, name: 'status', y: 258, h: 30, color: 2 },
-];
-const ANSWER: Box[] = [
-  { id: 4, name: 'answer', y: 0, h: 256, color: 4 },
-  { id: 5, name: 'answer-status', y: 258, h: 30, color: 2 },
-];
-const CAPTURE = new Set([2, 4]);
-
-const texts = (s: Screen) => (s.kind === 'home' ? [s.heard, s.choices, s.status] : [s.body, s.status]).map((t) => t || ' ');
+import { LAYOUT, texts } from './layout.ts';
 
 export class Glasses {
   #bridge: EvenAppBridge;
@@ -74,7 +60,7 @@ export class Glasses {
           if (await this.#bridge.rebuildPageContainer({ containerTotalNum: boxes.length, textObject: boxes } as never)) this.#remember(s);
         } else {
           const t = texts(s);
-          for (const [i, b] of (s.kind === 'home' ? HOME : ANSWER).entries()) {
+          for (const [i, b] of LAYOUT[s.kind].entries()) {
             if (this.#shown.get(b.id) === t[i]) continue;
             if (await this.#bridge.textContainerUpgrade({ containerID: b.id, containerName: b.name, contentOffset: 0, contentLength: 0, content: t[i] } as never)) this.#shown.set(b.id, t[i]);
           }
@@ -86,14 +72,14 @@ export class Glasses {
   #remember(s: Screen) {
     this.#kind = s.kind;
     const t = texts(s);
-    this.#shown = new Map((s.kind === 'home' ? HOME : ANSWER).map((b, i) => [b.id, t[i]]));
+    this.#shown = new Map(LAYOUT[s.kind].map((b, i) => [b.id, t[i]]));
   }
 
   #boxes(s: Screen) {
     const t = texts(s);
-    return (s.kind === 'home' ? HOME : ANSWER).map((b, i) => ({
-      xPosition: 0, yPosition: b.y, width: 576, height: b.h, borderWidth: 0, paddingLength: 2,
-      containerID: b.id, containerName: b.name, content: t[i], textColor: b.color, isEventCapture: CAPTURE.has(b.id) ? 1 : 0,
+    return LAYOUT[s.kind].map((b, i) => ({
+      xPosition: b.x, yPosition: b.y, width: b.w, height: b.h, borderWidth: 0, paddingLength: 2,
+      containerID: b.id, containerName: b.name, content: t[i], textColor: b.color, isEventCapture: b.capture ? 1 : 0,
     })) as TextContainerProperty[];
   }
 

@@ -7,7 +7,9 @@ import { Memory } from '../engine/memory.js';
 import { Scheduler } from '../engine/llm.js';
 import { Engine } from '../engine/index.js';
 import { decodeAudio, normalize, rms } from '../engine/audio.js';
-import { collapseRepeats } from '../engine/stt.js';
+import { collapseRepeats } from '../engine/repeats.js';
+import { speak } from '../engine/speak.js';
+import { Voice } from '../engine/voice.js';
 import { analyze } from '../engine/style.js';
 import { myReplies } from '../engine/kakao.js';
 import { createServer } from '../server.js';
@@ -236,4 +238,51 @@ test('암호 없이 쓸 때는 이 컴퓨터에서 연 우리 화면만 들어�
   assert.equal(ok('localhost:8787', 'https://evil.example'), false);
   assert.equal(ok('localhost:8787', 'http://localhost:3000'), false);
   assert.equal(ok('evil.example:8787', 'http://evil.example:8787'), false);
+});
+
+test('추천의 발음을 고르기 전에 알려 주고, 그대로 읽으면 고른 것으로 친다', async () => {
+  const { e, memory } = make();
+  e.llm.lines = ((f) => async (task, o) => (task === 'english' ? [o.prompt.endsWith('네, 좋아요.') ? "Yeah, I'd love to go." : 'No, maybe some other day.'] : f(task, o)))(e.llm.lines);
+  await e.hear({ text: 'Want to come?', lang: 'en' });
+  const prons = [];
+  await e.suggest({ onPron: (p) => prons.push(p) });
+  await sleep(50);
+  assert.equal(prons.length, 4);
+  assert.deepEqual(Object.keys(prons[0]), ['ko', 'en', 'pron']);
+  assert.match(prons[0].pron, /[가-힣]/);
+  const other = await e.hear({ text: "Yeah I'd love to go", lang: 'en', speaker: 'other' });
+  assert.equal(other.mine, false, '안경이 상대방 목소리라고 하면 번역한다');
+  await e.suggest(); await sleep(50);
+  const r = await e.hear({ text: 'yeah I would love to go', lang: 'en' });
+  assert.equal(r.mine, true);
+  assert.equal(r.ko, '네, 좋아요.');
+  assert.equal(memory.items.at(-1).kind, 'chosen');
+});
+
+test('끝없이 되풀이된 말은 지우고, 진짜 말과 숫자는 그대로 둔다', () => {
+  assert.equal(collapseRepeats(`I'm going to go and get me to meet you. ${"I'm like, ".repeat(32)}I`), "I'm going to go and get me to meet you.");
+  assert.equal(collapseRepeats(`제가 갈게요. ${'저는, '.repeat(30)}저는`), '제가 갈게요.');
+  for (const t of ['No no no, wait.', 'It costs 1000000 won.', 'It was very very very good.', '我有1000000块']) assert.equal(collapseRepeats(t), t);
+});
+
+test('목소리를 등록하면 나와 상대방을 구분하고, 애매하면 판단하지 않는다', async () => {
+  const me = [1, 0, 0]; const them = [0.1, 1, 0]; const unsure = [0.37, 0.93, 0];
+  const v = new Voice();
+  assert.equal(v.who(me), '');
+  v.enroll(me);
+  assert.deepEqual([v.who([0.9, 0.2, 0]), v.who(them), v.who(unsure), v.who(null)], ['self', 'other', '', '']);
+  const { e } = make();
+  e.voice = v;
+  assert.equal((await e.hear({ heard: { text: '같이 가실래요?', lang: 'ko', voice: them } })).mine, false, '한국어라도 상대방 목소리면 상대방 말');
+  assert.equal((await e.hear({ heard: { text: 'Sounds good to me', lang: 'en', voice: me }, speaker: 'other' })).mine, true, '외국어라도 내 목소리면 내 말');
+});
+
+test('답변 언어를 바꾸면 그 언어로 지시하고 발음도 그 언어로 나온다', async () => {
+  const { e, llm } = make();
+  e.setReply('ja');
+  await e.say({ text: '한국에서 왔어요' });
+  assert.match(llm.calls.at(-1).prompt, /Japanese/);
+  assert.equal(await speak('私は韓国から来ました。', 'ja'), '와따시와 캉꼬꾸까라 키마시따.');
+  assert.equal(await speak('No puedo ir mañana.', 'es'), '노 뿌에도 이르 마냐나.');
+  assert.equal(await speak('谢谢', 'zh'), '씨에씨에');
 });

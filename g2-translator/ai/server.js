@@ -59,7 +59,8 @@ export function createServer(engine, { token = '', live } = {}) {
       return { learned: engine.memory.learnMany(list.map((x) => ({ ...x, kind: 'imported' }))), style: engine.memory.style() };
     },
     'POST /reset': async () => { engine.reset(); return { ok: true }; },
-    'GET /memory': async () => ({ style: engine.memory.style(), items: engine.memory.items }),
+    'GET /memory': async () => ({ style: engine.memory.style(), items: engine.memory.items, voice: !!engine.voice?.ready }),
+    'DELETE /voice': async () => { engine.voice?.clear(); return { ok: true }; },
     'DELETE /memory': async (req, url) => {
       const id = url.searchParams.get('id');
       if (id) return { ok: engine.memory.remove(id) };
@@ -105,14 +106,15 @@ export function createServer(engine, { token = '', live } = {}) {
 }
 
 export async function loadEngine() {
-  const [{ Engine }, { Llm }, { SttProcess }, { Memory }, { modelPaths }] = await Promise.all([
-    import('./engine/index.js'), import('./engine/llm.js'), import('./engine/stt-process.js'), import('./engine/memory.js'), import('./scripts/models.js'),
+  const [{ Engine }, { Llm }, { SttProcess }, { Memory }, { Voice }, { modelPaths }] = await Promise.all([
+    import('./engine/index.js'), import('./engine/llm.js'), import('./engine/stt-process.js'), import('./engine/memory.js'), import('./engine/voice.js'), import('./scripts/models.js'),
   ]);
   const here = path.dirname(fileURLToPath(import.meta.url));
   const m = modelPaths();
   const threads = Number(process.env.AI_THREADS) || undefined;
   const llm = await Llm.load(m.llm, { threads, gpu: process.env.AI_GPU === 'off' ? false : 'auto' });
-  const engine = new Engine({ llm, stt: await SttProcess.start(m.whisper, m.vad, threads || 4), memory: new Memory(process.env.AI_MEMORY || path.join(here, 'data/memory.json')) });
+  const memoryFile = process.env.AI_MEMORY || path.join(here, 'data/memory.json');
+  const engine = new Engine({ llm, stt: await SttProcess.start(m.whisper, m.vad, m.speaker, threads || 4), memory: new Memory(memoryFile), voice: new Voice(path.join(path.dirname(memoryFile), 'voice.json')) });
   await engine.warmUp();
   return engine;
 }

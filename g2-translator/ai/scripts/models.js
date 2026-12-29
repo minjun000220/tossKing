@@ -17,6 +17,10 @@ export const VAD = {
   file: 'silero_vad.onnx', size: 643854, digest: '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6',
   url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx',
 };
+export const SPEAKER = {
+  file: '3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx', size: 28281165, digest: '53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b',
+  url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
+};
 export const root = ROOT;
 export const llmSpec = () => {
   const s = LLM[process.env.AI_SIZE || 'normal'];
@@ -25,7 +29,7 @@ export const llmSpec = () => {
 };
 
 export function modelPaths() {
-  const p = { llm: path.join(ROOT, llmSpec().file), whisper: path.join(ROOT, WHISPER.dir), vad: path.join(ROOT, VAD.file) };
+  const p = { llm: path.join(ROOT, llmSpec().file), whisper: path.join(ROOT, WHISPER.dir), vad: path.join(ROOT, VAD.file), speaker: path.join(ROOT, SPEAKER.file) };
   for (const f of Object.values(p)) if (!fs.existsSync(f)) throw new Error(`모델이 없습니다: ${f}\n먼저 npm run models 를 실행하세요.`);
   // 윈도우에서 폴더 이름(사용자 이름)이 한글이면 음성 인식이 파일을 못 여는 일이 있어 짧은 상대 경로로 넘긴다
   return Object.fromEntries(Object.entries(p).map(([k, f]) => [k, path.relative(process.cwd(), f) || f]));

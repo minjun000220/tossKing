@@ -1,4 +1,5 @@
 // 음성 인식: Whisper large-v3-turbo 를 이 컴퓨터에서 직접 돌린다.
+import { collapseRepeats } from './repeats.js';
 import path from 'node:path';
 import sherpa from 'sherpa-onnx-node';
 import { normalize, resample16k } from './audio.js';
@@ -10,22 +11,9 @@ const GHOST = /^(시청해\s?주셔서 감사합니다|구독과 좋아요.*|MBC
 const MIN_SECONDS = 0.3;
 const PAD = 0.3 * 16000;
 
-// Whisper 가 가끔 같은 문장을 되풀이해 적는 것을 한 번으로 줄인다
-export function collapseRepeats(text) {
-  const parts = text.match(/[^.!?。？！]+[.!?。？！]*\s*/g) || [];
-  const key = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const out = [];
-  for (const p of parts) {
-    const k = key(p); const prev = out.length ? key(out.at(-1)) : '';
-    // 짧은 말("네. 네.")은 진짜로 두 번 말했을 수 있으니 둔다. 끝이 잘린 되풀이도 지운다.
-    if (prev && k.length >= 6 && prev.startsWith(k)) continue;
-    out.push(p);
-  }
-  return out.join('').trim();
-}
-
 export class Stt {
-  constructor(dir, vadModel, threads) {
+  constructor(dir, vadModel, speakerModel, threads) {
+    this.speaker = new sherpa.SpeakerEmbeddingExtractor({ model: speakerModel, numThreads: 1 });
     this.vad = new Vad(vadModel, { silence: 0.5, maxSpeech: 60 });
     const f = (n) => path.join(dir, `turbo-${n}`);
     this.config = (language) => ({
@@ -67,7 +55,17 @@ export class Stt {
     // 지원하지 않는 언어로 잘못 알아들으면 영어로 다시 듣는다
     if (!lang && !LANGS[r.lang]) r = await this.#decode(samples, 16000, 'en');
     const text = collapseRepeats(r.text.trim());
-    return { text: GHOST.test(text) || !/[\p{L}\p{N}]/u.test(text) ? '' : text, lang: lang || r.lang, seconds: samples.length / 16000 };
+    return { text: GHOST.test(text) || !/[\p{L}\p{N}]/u.test(text) ? '' : text, lang: lang || r.lang, seconds: samples.length / 16000, voice: this.#voice(samples) };
+  }
+
+  // 목소리 특징. 1초도 안 되는 말은 믿을 수 없어 재지 않는다.
+  #voice(samples) {
+    const speech = samples.subarray(0, samples.length - 16000 * 0.5);
+    if (speech.length < 16000 * 1.2) return null; // 앞뒤 여유 0.6초 포함
+    const s = this.speaker.createStream();
+    s.acceptWaveform({ samples: speech, sampleRate: 16000 });
+    s.inputFinished();
+    return Array.from(this.speaker.compute(s));
   }
 
   async #decode(samples, sampleRate, lang) {

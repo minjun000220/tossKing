@@ -3,7 +3,8 @@ import { LANGS } from './languages.js';
 import { PRIORITY } from './llm.js';
 import { sameText } from './memory.js';
 import { describe } from './style.js';
-import { pronounce } from './pronounce.js';
+import { collapseRepeats } from './repeats.js';
+import { speak } from './speak.js';
 
 const IDLE_RESET = 10 * 60 * 1000;
 const RECALL_AS_IS = 0.5; // 이만큼 비슷한 상황이면 예전 내 답을 그대로 추천에 넣는다
@@ -96,17 +97,51 @@ Them: 저 이번에 승진했어요!
 언제부터 새로 시작하세요?
 축하 파티 해야겠네요!`;
 
+// 영어가 아닌 언어로 답할 때. 예문이 있어야 작은 모델도 말투와 언어를 놓치지 않는다.
+const EXAMPLES = {
+  zh: ['你几点方便？', '这个可能有点难。', '我请客。', '我是从韩国来的。'],
+  ja: ['何時ごろがいいですか？', 'それはちょっと難しそうです。', '私がごちそうします。', '韓国から来ました。'],
+  es: ['¿A qué hora te viene bien?', 'Creo que va a ser un poco difícil.', 'Yo invito.', 'Soy de Corea.'],
+  fr: ['Vers quelle heure ça vous va ?', 'Je pense que ça va être compliqué.', "C'est moi qui invite.", 'Je viens de Corée.'],
+  de: ['Um wie viel Uhr passt es Ihnen?', 'Ich glaube, das wird schwierig.', 'Ich lade Sie ein.', 'Ich komme aus Korea.'],
+  ru: ['Во сколько вам удобно?', 'Боюсь, это будет сложно.', 'Я угощаю.', 'Я из Кореи.'],
+};
+const T_OUT = (lang) => {
+  const { name } = LANGS[lang];
+  const ko = ['몇 시쯤 괜찮으세요?', '그건 좀 어려울 것 같아요.', '제가 살게요.', '한국에서 왔어요.'];
+  return `You are the ${name} voice of a Korean user talking with someone. Say the user's Korean sentence in ${name} the way a friendly native speaker would in conversation: short, simple words, politely.
+- Say exactly what the Korean says: same idea, numbers and names. Never swap in a different idea or add anything.
+- Korean omits subjects. Work out who is meant from the conversation; usually it is "I" in statements and "you" in questions.
+- Output only the ${name} on one line.
+
+Examples:
+${ko.map((k, i) => `${k} -> ${EXAMPLES[lang][i]}`).join('\n')}`;
+};
+
 export class Engine {
-  constructor({ stt, llm, memory, now = Date.now }) {
-    Object.assign(this, { stt, llm, memory, now });
+  constructor({ stt, llm, memory, voice = null, now = Date.now }) {
+    Object.assign(this, { stt, llm, memory, voice, now });
+    this.reply = 'auto'; // 내 답변을 말할 언어. 'auto' 면 상대방 언어를 따라간다
     this.reset();
+  }
+
+  get out() { return this.reply === 'auto' ? this.partner?.lang || 'en' : this.reply; }
+
+  // 답변 언어를 바꾸면 떠 있는 추천의 발음도 새 언어로 다시 만든다
+  setReply(lang) {
+    if (lang === this.reply) return;
+    this.reply = lang;
+    this.english.clear();
+    this.prepare?.abort();
+    if (this.offered) this.#prepareEnglish(this.offered.list, this.offered.onPron);
   }
 
   reset() {
     this.turns = [];
     this.partner = null; // 상대방이 쓰는 언어
     this.answered = ''; // 마지막으로 안경에 띄운 영어
-    this.english = new Map(); // 추천 답변의 영어를 미리 만들어 둔 것
+    this.english = new Map(); // 추천 답변을 내 답변 언어로 미리 옮겨 둔 것
+    this.offered = null; // 지금 떠 있는 추천
     this.prepare?.abort();
     this.suggesting?.abort(new Error('superseded'));
     this.last = this.now();
@@ -125,6 +160,8 @@ export class Engine {
     this.last = this.now();
     const h = heard ?? (audio ? await this.listen(audio, lang) : { text: String(text || '').trim(), lang });
     if (!h.text) return { text: '', lang: h.lang, ko: '', mine: false };
+    // 목소리로 확실히 알면 그것을, 아니면 안경이 알려 준 것을 믿는다
+    speaker = this.voice?.who(h.voice) || speaker;
     const korean = h.lang === 'ko' || (!h.lang && /[가-힣]/.test(h.text));
     const base = { text: h.text, lang: korean ? 'ko' : h.lang, langName: LANGS[korean ? 'ko' : h.lang]?.ko || '' };
     if (korean && speaker === 'other') { this.#push('them', h.text); return { ...base, ko: h.text, mine: false }; }
@@ -134,6 +171,8 @@ export class Engine {
       return { ...base, ko: h.text, mine: true };
     }
     // 안경에 뜬 영어를 내가 따라 읽은 소리는 상대방 말로 치지 않는다
+    const read = speaker !== 'other' && !this.#echo(h.text) && this.#read(h.text);
+    if (read) { const pron = await speak(read.en, this.out); this.#commit(read, 'chosen'); return { ...base, ko: read.ko, text: read.en, pron, mine: true }; }
     if (speaker === 'self' || (speaker !== 'other' && this.#echo(h.text))) return { ...base, ko: '', mine: true };
     if (h.lang) this.partner = h.lang === this.partner?.lang ? { lang: h.lang, n: this.partner.n + 1 } : { lang: h.lang, n: 1 };
     const ko = await this.#korean(h.text, h.lang, onText && ((partial) => onText({ ...base, ko: partial })));
@@ -143,7 +182,7 @@ export class Engine {
 
   // 상대방이 아직 말하는 중일 때의 중간 번역. 기록에 남기지 않고, 말이 끝나면(signal) 버려진다.
   async interim({ heard: h, signal, onText }) {
-    if (signal.aborted || !h.text || h.lang === 'ko' || this.#echo(h.text)) return;
+    if (signal.aborted || !h.text || h.lang === 'ko' || this.voice?.who(h.voice) === 'self' || this.#echo(h.text) || this.#read(h.text)) return;
     const base = { text: h.text, lang: h.lang, langName: LANGS[h.lang]?.ko || '' };
     onText({ ...base, ko: '' });
     const ko = await this.#korean(h.text, h.lang, (partial) => { if (!signal.aborted) onText({ ...base, ko: partial }); }, { priority: PRIORITY.interim, signal });
@@ -151,6 +190,12 @@ export class Engine {
   }
 
   #echo(text) { return !!this.answered && similar(text, this.answered) >= 0.6; }
+
+  // 고르지 않고 추천을 보며 바로 읽었으면 그 추천
+  #read(text) {
+    const best = [...this.english].map(([ko, en]) => ({ ko, en, score: similar(text, en) })).sort((a, b) => b.score - a.score)[0];
+    return best?.score >= 0.7 ? best : null;
+  }
 
   // 짧은 말은 언어를 잘못 짚기 쉬워서, 이미 아는 상대방 언어로 다시 듣는다
   async listen(audio, lang) {
@@ -160,8 +205,9 @@ export class Engine {
     return this.stt.transcribe(audio, p.lang);
   }
 
-  // 맥락과 내 말투에 맞는 추천 답변 4개 (한국어). onReply 는 하나씩 준비되는 대로 불린다.
-  async suggest({ onReply } = {}) {
+  // 맥락과 내 말투에 맞는 추천 답변 4개 (한국어). onReply 는 하나씩 준비되는 대로,
+  // onPron({ ko, en, pron }) 은 그 뒤 각 추천의 영어와 소리 나는 발음이 준비되는 대로 불린다.
+  async suggest({ onReply, onPron } = {}) {
     this.suggesting?.abort(new Error('superseded'));
     this.prepare?.abort();
     const ctrl = this.suggesting = new AbortController();
@@ -185,7 +231,7 @@ export class Engine {
       out.push(reply);
       onReply?.(reply);
     };
-    for (const x of own) { if (x.en) this.english.set(x.ko, x.en); add(x.ko, true); }
+    for (const x of own) { if (x.en && (x.enLang || 'en') === this.out) this.english.set(x.ko, x.en); add(x.ko, true); }
     const context = this.#context(8);
     // 배운 사실(알레르기 등)을 뒤집는 추천이 나오면 위험하므로, 지시문 맨 끝에서 한 번 더 못박는다
     p.push(own.length ? `${context}Me truly means this: ${own.map((x) => `"${x.ko}"`).join(', ')}. Every line must state or fit that fact. Never deny it: no "아니요", no "없어요", no "다 괜찮아요".` : context.trim());
@@ -195,7 +241,8 @@ export class Engine {
       onText: (t) => { for (const l of t.split('\n').slice(0, -1)) if (l.trim()) add(l.trim(), false); },
     });
     for (const l of lines) add(l, false);
-    this.#prepareEnglish(out.map((o) => o.ko));
+    this.offered = { list: out.map((o) => o.ko), onPron };
+    this.#prepareEnglish(this.offered.list, onPron);
     return out;
   }
 
@@ -209,7 +256,9 @@ export class Engine {
   // 원하는 답이 없어서 직접 한국어로 말했을 때
   async say({ audio, text, onHeard }) {
     this.last = this.now();
-    const ko = audio ? (await this.stt.transcribe(audio, 'ko')).text : String(text || '').trim();
+    const h = audio ? await this.stt.transcribe(audio, 'ko') : { text: String(text || '').trim() };
+    const ko = h.text;
+    if (ko) this.voice?.add(h.voice); // 링을 누르고 말한 것은 확실히 나
     if (!ko) return { ko: '', en: '', pron: '' };
     onHeard?.(ko);
     const answer = await this.#answer(ko);
@@ -217,26 +266,36 @@ export class Engine {
     return answer;
   }
 
+  // 내 목소리 등록. 3초 넘게 말해야 한다.
+  async enroll(audio) {
+    const h = await this.stt.transcribe(audio, 'ko');
+    if (!h.text || !h.voice || h.seconds < 4) return false;
+    this.voice.enroll(h.voice);
+    return true;
+  }
+
   async #answer(ko) {
+    const lang = this.out; // 옮기는 사이 답변 언어가 바뀔 수 있다
     const en = this.english.get(ko) || await this.#toEnglish(ko, PRIORITY.reply);
-    this.english.set(ko, en);
-    return { ko, en, pron: pronounce(en) };
+    if (lang === this.out) this.english.set(ko, en);
+    return { ko, en, enLang: lang, pron: await speak(en, lang) };
   }
 
   async #korean(text, lang, onText, { priority = PRIORITY.translate, signal } = {}) {
     const [ko = ''] = await this.llm.lines('translate', {
-      system: T_KO, kind: 'korean', priority, signal, maxTokens: 300, onText,
+      system: T_KO, kind: 'korean', priority, signal, maxTokens: Math.min(300, 40 + text.length * 2),
+      onText: onText && ((t) => onText(collapseRepeats(t))),
       prompt: `${this.#context(4)}Translate this${LANGS[lang] ? ` ${LANGS[lang].name}` : ''} into Korean:\n${text}`,
     });
-    return ko;
+    return collapseRepeats(ko);
   }
 
   async #toEnglish(ko, priority, signal) {
     const [en = ''] = await this.llm.lines('english', {
-      system: T_EN, kind: 'english', priority, signal, maxTokens: 150,
-      prompt: `${this.#context(4)}Me wants to say this in English:\n${ko}`,
+      system: this.out === 'en' ? T_EN : T_OUT(this.out), kind: this.out === 'en' ? 'english' : `out_${this.out}`, priority, signal, maxTokens: 150,
+      prompt: `${this.#context(4)}Me wants to say this in ${LANGS[this.out].name}:\n${ko}`,
     });
-    return en;
+    return collapseRepeats(en);
   }
 
   #replies(context, count, { signal, onText, level }) {
@@ -246,22 +305,25 @@ export class Engine {
     });
   }
 
-  // 사용자가 고르기 전에 영어를 미리 만들어 두면 고르는 즉시 보인다
-  async #prepareEnglish(list) {
+  // 추천마다 영어와 발음을 만들어 고르기 전에도 바로 읽을 수 있게 한다
+  async #prepareEnglish(list, onPron) {
     const ctrl = this.prepare = new AbortController();
     try {
       for (const ko of list) {
-        if (this.english.has(ko)) continue;
-        const en = await this.#toEnglish(ko, PRIORITY.prepare, ctrl.signal);
-        if (!ctrl.signal.aborted) this.english.set(ko, en);
+        const en = this.english.get(ko) || await this.#toEnglish(ko, PRIORITY.prepare, ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        this.english.set(ko, en);
+        const pron = await speak(en, this.out);
+        if (ctrl.signal.aborted) return;
+        onPron?.({ ko, en, pron });
       }
     } catch (e) { if (!ctrl.signal.aborted) console.error('영어 미리 준비 실패:', e.message); }
   }
 
-  #commit({ ko, en }, kind) {
+  #commit({ ko, en, enLang = this.out }, kind) {
     this.answered = en;
     this.prepare?.abort();
-    this.memory.learn({ heard: this.#lastHeard(), ko, en, kind });
+    this.memory.learn({ heard: this.#lastHeard(), ko, en, enLang, kind });
     this.#push('me', ko);
   }
 
@@ -269,6 +331,7 @@ export class Engine {
     this.turns.push({ who, ko });
     this.turns = this.turns.slice(-20);
     this.english.clear();
+    this.offered = null;
   }
 
   // 내 마지막 말 뒤에 상대방이 이어서 한 말들
@@ -288,7 +351,9 @@ export class Engine {
 
 // 두 영어 문장에 겹치는 단어 비율 (0~1)
 function similar(a, b) {
-  const words = (s) => s.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
+  // 띄어쓰기가 없는 중국어·일본어는 글자끼리 비교한다
+  if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(a + b)) [a, b] = [a, b].map((s) => [...s].join(' '));
+  const words = (s) => s.toLowerCase().replace(/’/g, "'").replace(/'d\b/g, ' would').replace(/'ll\b/g, ' will').replace(/'m\b/g, ' am').replace(/'re\b/g, ' are').replace(/'s\b/g, ' is').replace(/[^\p{L}\p{N}' ]/gu, ' ').split(/\s+/).filter(Boolean);
   const x = words(a); const y = new Set(words(b));
   return x.length ? x.filter((w) => y.has(w)).length / Math.max(x.length, y.size * 0.6) : 0;
 }

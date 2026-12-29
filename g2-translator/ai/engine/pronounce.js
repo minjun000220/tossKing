@@ -132,6 +132,8 @@ function connect(ws) {
     } else if (isV(b[0]) && !isV(end) && !['NG', 'R'].includes(end)) {
       if ((end === 'T' || end === 'D') && (isV(pre) || pre === 'R')) a[a.length - 1] = 'DX';
       ws[i + 1].join = true;
+    } else if (ws[i].w === "can't") {
+      // 원어민은 t 를 거의 삼키지만, 한글로 읽으면 can(할 수 있다)으로 들려 뜻이 반대가 된다. 캔트 로 남긴다.
     } else if (!isV(b[0])) {
       if ((end === 'T' || end === 'D') && pre && !isV(pre) && !['R', 'L'].includes(pre) && a.length > 2) a.pop(); // just go → 저스 고우
       else if (!['P', 'T', 'K'].includes(b[0]) && a.at(-1) === b[0] && !['CH', 'JH'].includes(b[0]) && a.length > 1) a.pop(); // 같은 소리 겹침

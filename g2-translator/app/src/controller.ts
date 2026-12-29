@@ -1,12 +1,13 @@
 // 앱의 두뇌: 서버 소식과 링 조작을 받아 "안경에 무엇을 보일지" 를 정한다. 화면이나 기기는 모른다.
-export type Reply = { ko: string; learned?: boolean };
+export type Reply = { ko: string; learned?: boolean; pron?: string };
 export type ServerEvent = { type: string; [k: string]: any };
 export type Gesture = 'click' | 'up' | 'down' | 'double' | 'press' | 'release';
 export type Command = { type: 'say_start' | 'say_stop' | 'say_cancel' } | { type: 'choose'; ko: string };
-export type Screen = { kind: 'home'; heard: string; choices: string; status: string } | { kind: 'answer'; body: string; status: string };
+export type Screen = { kind: 'home'; heard: string; menu: string; status: string } | { kind: 'pick'; heard: string; side: string; list: string } | { kind: 'answer'; body: string; status: string };
 
 const HEARD_WIDTH = 104; // 번역 칸 4줄에 들어가는 한글 글자 수
-const CHOICE_WIDTH = 25; // 추천 한 줄
+const PICK_HEARD_WIDTH = 50; // 추천이 떠 있을 때 번역 칸 2줄
+const ROW_WIDTH = 32; // 추천의 뜻 또는 발음 한 줄
 const width = (s: string) => [...s].reduce((n, c) => n + (c > '\u1100' ? 1 : 0.55), 0);
 
 export function clip(s: string, max: number) {
@@ -24,8 +25,20 @@ export function tail(s: string, max: number) {
   return `…${chars.join('')}`;
 }
 
+// 발음만 볼 때는 두 줄까지 쓴다. 낱말 가운데서 끊기지 않게 나눈다.
+export function twoLines(s: string, max: number) {
+  if (width(s) <= max) return [s, ''];
+  let first = '';
+  for (const w of s.split(' ')) { if (width(`${first} ${w}`) > max) break; first = `${first} ${w}`.trim(); }
+  return first ? [first, clip(s.slice(first.length).trim(), max)] : [clip(s, max), ''];
+}
+
+export const ENROLL = '안녕하세요, 반갑습니다. 저는 한국에서 왔고 오늘은 친구를 만나러 왔어요. 이 근처에 맛있는 식당이 있나요?';
+
 export class Controller {
-  view: 'home' | 'recording' | 'thinking' | 'answer' = 'home';
+  pronOnly = true; // 추천과 내 답변을 발음만 보여 준다. 끄면 뜻도 함께 보여 준다
+  enrolling = false;
+  view: 'home' | 'recording' | 'thinking' | 'answer' | 'full' = 'home';
   online = false;
   problem = '';
   speaking = false;
@@ -50,6 +63,9 @@ export class Controller {
     if (!online) { this.speaking = false; this.waiting = false; if (this.view !== 'answer') this.view = 'home'; }
   }
 
+  // 발음이 먼저 와 있었으면 잃지 않는다
+  #merge(list: Reply[]) { this.replies = list.map((r) => ({ ...r, pron: r.pron ?? this.replies.find((x) => x.ko === r.ko)?.pron })); }
+
   receive(e: ServerEvent) {
     switch (e.type) {
       case 'speaking': if (e.mode === 'listen') this.speaking = true; break;
@@ -69,15 +85,17 @@ export class Controller {
         this.now = ''; this.hearing = '';
         this.replies = []; this.cursor = -1; this.waiting = true;
         break;
-      case 'mine': this.speaking = false; this.now = ''; this.hearing = ''; if (e.ko) this.answered = true; break;
+      case 'mine': this.speaking = false; this.now = ''; this.hearing = ''; if (e.ko) { this.answered = true; this.cursor = -1; } break;
       case 'quiet': this.speaking = false; this.now = ''; this.hearing = ''; break;
       case 'reply': if (this.replies.length < 4) this.replies = [...this.replies, { ko: e.ko, learned: e.learned }]; break;
-      case 'replies': this.replies = e.replies; this.waiting = false; break;
-      case 'recording': this.view = 'recording'; this.said = ''; this.speaking = false; break;
+      case 'replies': this.#merge(e.replies); this.waiting = false; break;
+      case 'pron': this.replies = this.replies.map((r) => (r.ko === e.ko ? { ...r, pron: e.pron } : r)); break;
+      case 'recording': this.enrolling = !!e.enroll; this.view = 'recording'; this.said = ''; this.speaking = false; break;
       case 'thinking': this.view = 'thinking'; break;
       case 'said': this.said = e.ko; break;
       case 'answer': this.answer = { ko: e.ko, en: e.en, pron: e.pron }; this.view = 'answer'; this.answered = true; this.cursor = -1; this.notice = ''; break;
       case 'nothing': this.view = 'home'; this.notice = '말소리를 못 들었어요'; break;
+      case 'enrolled': this.view = 'home'; this.notice = e.ok ? '내 목소리를 기억했어요' : '너무 짧아요. 다시 등록해 주세요'; break;
       case 'cancelled': this.view = 'home'; break;
       case 'error': this.notice = e.error; if (this.view === 'thinking') this.view = 'home'; this.waiting = false; break;
     }
@@ -93,12 +111,14 @@ export class Controller {
     }
     if (g === 'release') { if (this.view === 'recording') this.#send({ type: 'say_stop' }); return false; }
     if (!this.online) return false;
-    if (g === 'press') { if (this.view === 'home' || this.view === 'answer') this.#record(); return false; }
+    if (g === 'press') { if (this.view === 'home' || this.view === 'answer' || this.view === 'full') this.#record(); return false; }
     if (this.view === 'recording') { if (g === 'click') this.#send({ type: 'say_stop' }); return false; }
     if (this.view === 'thinking') return false;
-    if (this.view === 'answer') { if (g === 'click') this.view = 'home'; return false; }
+    if (this.view === 'answer' || this.view === 'full') { if (g !== 'up') this.view = 'home'; return false; }
     const n = this.replies.length;
     if (g === 'down') this.cursor = this.cursor + 1 >= n ? -1 : this.cursor + 1;
+    // 맨 위(직접 말하기)에서 더 올리면, 줄여서 보여 준 번역을 전부 보여 준다
+    if (g === 'up' && this.cursor < 0 && n && width(this.past) > PICK_HEARD_WIDTH) { this.view = 'full'; return false; }
     if (g === 'up') this.cursor = this.cursor < 0 ? n - 1 : this.cursor - 1;
     if (g === 'click') {
       const pick = this.replies[this.cursor];
@@ -109,37 +129,44 @@ export class Controller {
   }
 
   screen(): Screen {
+    if (this.view === 'recording' && this.enrolling) return { kind: 'answer', body: `● 끊지 말고 읽어 주세요\n\n${ENROLL}`, status: '다 읽으면 저절로 끝나요 · 두 번 눌러 취소' };
     if (this.view === 'recording') return { kind: 'answer', body: '● 한국어로 말하세요', status: '다 말하면 저절로 끝나요 · 두 번 눌러 취소' };
-    if (this.view === 'thinking') return { kind: 'answer', body: `${this.said}\n\n영어로 바꾸는 중…`, status: '' };
+    if (this.view === 'thinking') return { kind: 'answer', body: this.pronOnly ? '바꾸는 중…' : `${this.said}\n\n바꾸는 중…`, status: '' };
     if (this.view === 'answer' && this.answer) {
       const { ko, en, pron } = this.answer;
-      return { kind: 'answer', body: `${ko}\n${en}\n${pron}`, status: '누르면 돌아가기' };
+      return { kind: 'answer', body: this.pronOnly ? pron : `${ko}\n${en}\n${pron}`, status: '누르면 돌아가기' };
     }
-    const heard = `${this.past} ${this.now || (this.hearing && !this.now ? '…' : '')}`.trim();
-    const rows = this.replies.map((r, i) => `${this.cursor === i ? '▶' : '　'}${i + 1} ${clip(r.ko, CHOICE_WIDTH)}`);
-    if (this.waiting && rows.length < 4) rows.push('　추천 답변 만드는 중…');
-    while (rows.length < 4) rows.push(' ');
-    rows.push(`${this.cursor < 0 ? '▶' : '　'}● 직접 말하기`);
-    return {
-      kind: 'home',
-      heard: heard ? tail(heard, HEARD_WIDTH) : '상대방이 말하면 바로 번역해 드려요',
-      choices: rows.join('\n'),
-      status: this.#status(),
-    };
+    if (this.view === 'full') return { kind: 'answer', body: tail(this.past, 240), status: '누르면 돌아가기' };
+    const mic = `${this.cursor < 0 ? '▶' : '　'}●`;
+    // 상대방이 새로 말하는 동안에는 번역을 크게 보여 준다
+    if (this.replies.length && !this.now && !this.hearing) {
+      const row = (r: Reply, i: number) => {
+        const [a, b] = twoLines(r.pron || '…', ROW_WIDTH);
+        return `${this.cursor === i ? '▶' : '　'}${i + 1} ${a}\n　  ${b}`;
+      };
+      const list = this.pronOnly ? this.replies.map(row) : this.replies.map((r, i) => `${this.cursor === i ? '▶' : '　'}${i + 1} ${clip(r.ko, ROW_WIDTH)}\n　  ${r.pron ? clip(r.pron, ROW_WIDTH) : '…'}`);
+      return { kind: 'pick', heard: tail(this.past, PICK_HEARD_WIDTH), side: `${mic} 말하기\n${this.#mark()}`, list: list.join('\n') };
+    }
+    const heard = `${this.past} ${this.now || (this.hearing ? '…' : '')}`.trim();
+    return { kind: 'home', heard: heard ? tail(heard, HEARD_WIDTH) : '상대방이 말하면 바로 번역해 드려요', menu: `${mic} 직접 말하기`, status: this.#status() };
   }
+
+  // 추천 화면의 좁은 칸에 넣는 짧은 상태
+  #mark() { return !this.online ? '× 연결 끊김' : this.speaking ? '◆ 듣는 중' : this.notice ? '! 다시' : '○ 대기 중'; }
 
   #status() {
     if (!this.online) return this.problem || 'AI 에 연결하는 중…';
     if (this.speaking) return `◆ ${this.lang ? `${this.lang} ` : ''}듣고 번역하는 중`;
+    if (this.waiting) return '추천 답변 만드는 중…';
     return this.notice || `○ 듣는 중${this.lang ? ` · ${this.lang}` : ''}`;
   }
 
-  #record() { this.view = 'recording'; this.said = ''; this.notice = ''; this.#send({ type: 'say_start' }); }
+  #record() { this.view = 'recording'; this.said = ''; this.notice = ''; this.enrolling = false; this.#send({ type: 'say_start' }); }
 
   // 내가 답한 뒤 상대방이 새로 말하면 화면을 비우고 처음부터 보여 준다
   #partnerSpeaks() {
     if (this.answered) { this.past = ''; this.now = ''; this.replies = []; this.cursor = -1; this.waiting = false; this.answered = false; }
-    if (this.view === 'answer') this.view = 'home';
+    if (this.view === 'answer' || this.view === 'full') this.view = 'home';
     this.notice = '';
   }
 }

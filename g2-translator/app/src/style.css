@@ -8,7 +8,7 @@ header { display: flex; justify-content: space-between; align-items: baseline; g
 h1 { font-size: 1.25rem; margin: 0; } h2 { font-size: 1rem; margin: 0 0 8px; }
 #state { margin: 0; color: var(--soft); font-size: .9rem; text-align: right; }
 #lens { container-type: inline-size; aspect-ratio: 576 / 288; background: #050805; color: #5dff8f; border-radius: 12px; position: relative; overflow: hidden; }
-#lens div { position: absolute; left: 0; width: 100%; padding: 0 .35cqw; white-space: pre-wrap; word-break: break-all; overflow: hidden; font-size: 3.65cqw; line-height: 4.69cqw; }
+#lens div { position: absolute; padding: 0 .35cqw; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; font-size: 3.05cqw; line-height: 4.69cqw; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 button, select, input { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 40px; max-width: 100%; }
 button { cursor: pointer; } button:hover { border-color: var(--soft); }
@@ -17,6 +17,7 @@ button { cursor: pointer; } button:hover { border-color: var(--soft); }
 @media (prefers-color-scheme: dark) { .main { color: #08130c; } }
 .ring button { flex: 1 1 auto; } kbd { font: inherit; font-size: .8em; color: var(--soft); }
 #meter { flex: 1; min-width: 80px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; } #meter i { display: block; height: 100%; width: 0; background: var(--go); }
+#choices { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 16px; align-items: center; } .voice p { margin: 6px 0 0; color: var(--soft); font-size: .92rem; }
 #text { flex: 1; min-width: 0; }
 #log, #memory { list-style: none; margin: 0; padding: 0; }
 #log li, #memory li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { VAD, WHISPER, llmSpec, root } from './models.js';
+import { SPEAKER, VAD, WHISPER, llmSpec, root } from './models.js';
 
 // 큰 파일이라 중간에 끊기면 받은 곳부터 이어받는다. open(헤더) 은 매번 새로 연결한다.
 async function download(name, open, dest, { size, digest }) {
@@ -56,6 +56,8 @@ if (!fs.existsSync(path.join(root, WHISPER.dir))) {
 }
 
 if (!fs.existsSync(path.join(root, VAD.file))) await download('목소리 감지 모델', (headers) => fetch(VAD.url, { headers }), path.join(root, VAD.file), VAD);
+
+if (!fs.existsSync(path.join(root, SPEAKER.file))) await download('목소리 구분 모델', (headers) => fetch(SPEAKER.url, { headers }), path.join(root, SPEAKER.file), SPEAKER);
 
 const llm = llmSpec();
 const dest = path.join(root, llm.file);
