@@ -7,11 +7,13 @@ import { decodeAudio, resample16k } from '../engine/audio.js';
 const [url, them, me] = process.argv.slice(2);
 const ws = new WebSocket(url);
 const t0 = Date.now();
+let lastPartial = 0;
 const waiting = new Map();
 const until = (type, ms = 40000) => new Promise((res, rej) => { waiting.set(type, res); setTimeout(() => rej(new Error(`${type} 가 오지 않음`)), ms).unref(); });
 ws.on('message', (d) => {
   const m = JSON.parse(d);
-  if (m.type !== 'hearing') console.log(`${((Date.now() - t0) / 1000).toFixed(1)}초`, JSON.stringify(m));
+  if (m.type !== 'hearing' || !lastPartial || Date.now() - lastPartial > 400) console.log(`${((Date.now() - t0) / 1000).toFixed(1)}초`, JSON.stringify(m));
+  if (m.type === 'hearing') lastPartial = Date.now();
   waiting.get(m.type)?.(m); waiting.delete(m.type);
 });
 let queue = [];

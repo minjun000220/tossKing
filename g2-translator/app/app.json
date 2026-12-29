@@ -1,0 +1,14 @@
+{
+  "package_id": "com.minjun.g2translator",
+  "edition": "202601",
+  "name": "G2 Translator",
+  "version": "0.1.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    { "name": "g2-microphone", "desc": "Listens to the conversation to translate it and suggest replies." },
+    { "name": "network", "desc": "Sends audio only to your own computer running the translator AI.", "whitelist": [] }
+  ],
+  "supported_languages": ["ko"]
+}

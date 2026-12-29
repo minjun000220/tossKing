@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { decodeAudio } from './engine/audio.js';
 import { myReplies } from './engine/kakao.js';
 import { LANGS } from './engine/languages.js';
+import { sameLocal } from './local.js';
+import { serveApp } from './static.js';
 import { attachLive } from './live-server.js';
 
 const MAX_BODY = 4 * 1024 * 1024; // 16kHz 음성 약 2분
@@ -68,6 +70,7 @@ export function createServer(engine, { token = '', live } = {}) {
   };
 
   const server = http.createServer(async (req, res) => {
+    if (serveApp(req, res)) return;
     const write = (data) => {
       if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.write(`${JSON.stringify(data)}\n`);
@@ -81,7 +84,7 @@ export function createServer(engine, { token = '', live } = {}) {
       if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
       const given = (req.headers.authorization || '').replace(/^Bearer /, '');
       if (!okToken(given)) { send(401, { error: '접속 암호가 다릅니다' }); return; }
-    } else if (req.headers.origin) { send(403, { error: '웹 화면에서 쓰려면 AI_TOKEN 을 설정하세요' }); return; }
+    } else if (!sameLocal(req)) { send(403, { error: '웹 화면에서 쓰려면 AI_TOKEN 을 설정하세요' }); return; }
     try {
       const url = new URL(req.url, 'http://localhost');
       const route = routes[`${req.method} ${url.pathname}`];
@@ -102,14 +105,14 @@ export function createServer(engine, { token = '', live } = {}) {
 }
 
 export async function loadEngine() {
-  const [{ Engine }, { Llm }, { Stt }, { Memory }, { modelPaths }] = await Promise.all([
-    import('./engine/index.js'), import('./engine/llm.js'), import('./engine/stt.js'), import('./engine/memory.js'), import('./scripts/models.js'),
+  const [{ Engine }, { Llm }, { SttProcess }, { Memory }, { modelPaths }] = await Promise.all([
+    import('./engine/index.js'), import('./engine/llm.js'), import('./engine/stt-process.js'), import('./engine/memory.js'), import('./scripts/models.js'),
   ]);
   const here = path.dirname(fileURLToPath(import.meta.url));
   const m = modelPaths();
   const threads = Number(process.env.AI_THREADS) || undefined;
   const llm = await Llm.load(m.llm, { threads, gpu: process.env.AI_GPU === 'off' ? false : 'auto' });
-  const engine = new Engine({ llm, stt: new Stt(m.whisper, m.vad, threads || 4), memory: new Memory(process.env.AI_MEMORY || path.join(here, 'data/memory.json')) });
+  const engine = new Engine({ llm, stt: await SttProcess.start(m.whisper, m.vad, threads || 4), memory: new Memory(process.env.AI_MEMORY || path.join(here, 'data/memory.json')) });
   await engine.warmUp();
   return engine;
 }

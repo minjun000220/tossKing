@@ -50,7 +50,7 @@ node scripts/learn-kakao.js 대화.txt "카톡에 보이는 내 이름"
 `ws://주소/live` 에 마이크 소리를 계속 흘려보내면 결과가 저절로 옵니다. 자세한 형식은 `live-server.js` 맨 위에 있습니다.
 
 1. `{ type: "auth", token, lang }` → `ready`
-2. 16kHz 16비트 PCM 을 계속 보냄 → 상대방 말이 끝나면 `heard`(원문 + 한국어) → `reply` 가 하나씩 → `replies`(4개)
+2. 16kHz 16비트 PCM 을 계속 보냄 → 말하는 도중에는 `hearing`(지금까지의 번역, 계속 갱신) → 말이 끝나면 `heard`(원문 + 한국어) → `reply` 가 하나씩 → `replies`(4개)
 3. `{ type: "choose", ko }` 또는 `{ type: "say_start" }` 후 한국어로 말하기 → `answer`(`ko`, `en`, `pron`)
 
 ## API

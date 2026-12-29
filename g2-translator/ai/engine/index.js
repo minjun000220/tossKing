@@ -120,10 +120,10 @@ export class Engine {
   }
 
   // 상대방 말(또는 내가 그냥 한 한국어)을 듣는다. mine=true 면 내가 한 말이라 번역하지 않는다.
-  async hear({ audio, text, lang = '', speaker = '', onText }) {
+  async hear({ audio, heard, text, lang = '', speaker = '', onText }) {
     if (this.now() - this.last > IDLE_RESET) this.reset();
     this.last = this.now();
-    const h = audio ? await this.#listen(audio, lang) : { text: String(text || '').trim(), lang };
+    const h = heard ?? (audio ? await this.listen(audio, lang) : { text: String(text || '').trim(), lang });
     if (!h.text) return { text: '', lang: h.lang, ko: '', mine: false };
     const korean = h.lang === 'ko' || (!h.lang && /[가-힣]/.test(h.text));
     const base = { text: h.text, lang: korean ? 'ko' : h.lang, langName: LANGS[korean ? 'ko' : h.lang]?.ko || '' };
@@ -134,15 +134,26 @@ export class Engine {
       return { ...base, ko: h.text, mine: true };
     }
     // 안경에 뜬 영어를 내가 따라 읽은 소리는 상대방 말로 치지 않는다
-    if (speaker === 'self' || (speaker !== 'other' && this.answered && similar(h.text, this.answered) >= 0.6)) return { ...base, ko: '', mine: true };
+    if (speaker === 'self' || (speaker !== 'other' && this.#echo(h.text))) return { ...base, ko: '', mine: true };
     if (h.lang) this.partner = h.lang === this.partner?.lang ? { lang: h.lang, n: this.partner.n + 1 } : { lang: h.lang, n: 1 };
     const ko = await this.#korean(h.text, h.lang, onText && ((partial) => onText({ ...base, ko: partial })));
     this.#push('them', ko);
     return { ...base, ko, mine: false };
   }
 
+  // 상대방이 아직 말하는 중일 때의 중간 번역. 기록에 남기지 않고, 말이 끝나면(signal) 버려진다.
+  async interim({ heard: h, signal, onText }) {
+    if (signal.aborted || !h.text || h.lang === 'ko' || this.#echo(h.text)) return;
+    const base = { text: h.text, lang: h.lang, langName: LANGS[h.lang]?.ko || '' };
+    onText({ ...base, ko: '' });
+    const ko = await this.#korean(h.text, h.lang, (partial) => { if (!signal.aborted) onText({ ...base, ko: partial }); }, { priority: PRIORITY.interim, signal });
+    if (!signal.aborted) onText({ ...base, ko, done: true });
+  }
+
+  #echo(text) { return !!this.answered && similar(text, this.answered) >= 0.6; }
+
   // 짧은 말은 언어를 잘못 짚기 쉬워서, 이미 아는 상대방 언어로 다시 듣는다
-  async #listen(audio, lang) {
+  async listen(audio, lang) {
     const h = await this.stt.transcribe(audio, lang);
     const p = this.partner;
     if (lang || !h.text || !p || p.n < 2 || h.seconds > 2.5 || h.lang === p.lang || h.lang === 'ko') return h;
@@ -212,9 +223,9 @@ export class Engine {
     return { ko, en, pron: pronounce(en) };
   }
 
-  async #korean(text, lang, onText) {
+  async #korean(text, lang, onText, { priority = PRIORITY.translate, signal } = {}) {
     const [ko = ''] = await this.llm.lines('translate', {
-      system: T_KO, kind: 'korean', priority: PRIORITY.translate, maxTokens: 300, onText,
+      system: T_KO, kind: 'korean', priority, signal, maxTokens: 300, onText,
       prompt: `${this.#context(4)}Translate this${LANGS[lang] ? ` ${LANGS[lang].name}` : ''} into Korean:\n${text}`,
     });
     return ko;

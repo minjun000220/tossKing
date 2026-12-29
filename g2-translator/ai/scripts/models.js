@@ -27,5 +27,6 @@ export const llmSpec = () => {
 export function modelPaths() {
   const p = { llm: path.join(ROOT, llmSpec().file), whisper: path.join(ROOT, WHISPER.dir), vad: path.join(ROOT, VAD.file) };
   for (const f of Object.values(p)) if (!fs.existsSync(f)) throw new Error(`모델이 없습니다: ${f}\n먼저 npm run models 를 실행하세요.`);
-  return p;
+  // 윈도우에서 폴더 이름(사용자 이름)이 한글이면 음성 인식이 파일을 못 여는 일이 있어 짧은 상대 경로로 넘긴다
+  return Object.fromEntries(Object.entries(p).map(([k, f]) => [k, path.relative(process.cwd(), f) || f]));
 }

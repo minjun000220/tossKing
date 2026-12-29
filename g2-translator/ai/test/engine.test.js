@@ -227,3 +227,13 @@ test('서버: 암호 없이 띄우면 웹 페이지에서 온 호출을 막는�
   assert.equal((await fetch(u, { headers: { origin: 'https://evil.example' } })).status, 403);
   assert.equal((await fetch(u)).status, 200);
 });
+
+test('암호 없이 쓸 때는 이 컴퓨터에서 연 우리 화면만 들어올 수 있다', async () => {
+  const { sameLocal } = await import('../local.js');
+  const ok = (host, origin) => sameLocal({ headers: { host, ...(origin ? { origin } : {}) } });
+  assert.equal(ok('localhost:8787'), true);
+  assert.equal(ok('localhost:8787', 'http://localhost:8787'), true);
+  assert.equal(ok('localhost:8787', 'https://evil.example'), false);
+  assert.equal(ok('localhost:8787', 'http://localhost:3000'), false);
+  assert.equal(ok('evil.example:8787', 'http://evil.example:8787'), false);
+});

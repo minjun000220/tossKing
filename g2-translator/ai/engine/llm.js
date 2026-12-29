@@ -1,7 +1,7 @@
 // 언어 모델: Gemma 4 를 이 컴퓨터에서 직접 돌린다. 급한 일(내 답변)이 덜 급한 일(미리 준비)을 밀어낸다.
 import { getLlama, LlamaChatSession } from 'node-llama-cpp';
 
-export const PRIORITY = { reply: 3, translate: 2, suggest: 1, prepare: 0 };
+export const PRIORITY = { reply: 3, translate: 2, interim: 1.5, suggest: 1, prepare: 0 };
 
 export class Scheduler {
   #jobs = []; #running = null;
