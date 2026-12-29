@@ -18,6 +18,7 @@ import Release from './pages/Release.jsx';
 import StudentDetail from './pages/StudentDetail.jsx';
 import AttemptPage from './pages/AttemptPage.jsx';
 import AdminHome from './pages/AdminHome.jsx';
+import Chat from './pages/Chat.jsx';
 import MicTest from './pages/MicTest.jsx';
 
 const AuthCtx = createContext(null);
@@ -59,6 +60,7 @@ export default function App() {
               <Route path="/practice/:part" element={<PracticePart />} />
               <Route path="/practice/:part/:id" element={<ItemRun type="practice" />} />
               <Route path="/words" element={<Words />} />
+              <Route path="/chat" element={<Chat />} />
               <Route path="/mic-test" element={<MicTest />} />
               <Route path="/templates" element={<Templates />} />
               <Route path="/friends" element={<Friends />} />

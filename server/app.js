@@ -10,7 +10,9 @@ import { getDb, DATA_DIR, DATABASE_URL } from './db.js';
 import { catalog, getItem, ALL_KEYS, units, strategies, PARTS, DIFFS } from './content/index.js';
 import { estimate, estimateFromParts, finalItems, attemptScore, maxOf, itemMax, r1, scoreOnPartMax } from '../shared/score.js';
 import { toQuestions } from '../shared/questions.js';
-import { gradeWithAI, aiEnabled, aiModel } from './grader.js';
+import { gradeWithAI } from './grader.js';
+import { aiEnabled, aiModel } from './ai.js';
+import { chatRoutes } from './chat.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -224,6 +226,9 @@ routes.delete('/admin/users/:id', auth, adminOnly, async (req, res) => {
     await q.run('DELETE FROM tk_templates WHERE user_id = ?', u.id);
     await q.run('DELETE FROM tk_weak_words WHERE student_id = ? OR added_by = ?', u.id, u.id);
     await q.run('DELETE FROM tk_overrides WHERE teacher_id = ?', u.id);
+    await q.run('DELETE FROM tk_chat_messages WHERE chat_id IN (SELECT id FROM tk_chats WHERE user_id = ?)', u.id);
+    await q.run('DELETE FROM tk_chats WHERE user_id = ?', u.id);
+    await q.run('DELETE FROM tk_chat_usage WHERE user_id = ?', u.id);
     await q.run('DELETE FROM tk_users WHERE id = ?', u.id);
   });
   res.json({ ok: true });
@@ -661,6 +666,9 @@ routes.delete('/templates/:id', auth, async (req, res) => {
   await req.db.run('DELETE FROM tk_templates WHERE id = ? AND user_id = ?', int(req.params.id), req.user.id);
   res.json({ ok: true });
 });
+
+// ---------- AI 튜터 ----------
+chatRoutes(routes, { auth, HttpError, progressOf });
 
 routes.get('/health', async (req, res) => {
   await req.db.get('SELECT 1 AS x');

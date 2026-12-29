@@ -8,10 +8,10 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const teacher = user.role === 'teacher';
   const links = user.admin
-    ? [['/', '관리자'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습']]
+    ? [['/', '관리자'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습'], ['/chat', 'AI 튜터']]
     : teacher
-    ? [['/', '내 학생'], ['/release', '자료 공개'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습'], ['/templates', '답안 템플릿']]
-    : [['/', '홈'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습'], ['/templates', '답안 템플릿'], ['/friends', '친구']];
+    ? [['/', '내 학생'], ['/release', '자료 공개'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습'], ['/chat', 'AI 튜터'], ['/templates', '답안 템플릿']]
+    : [['/', '홈'], ['/mocks', '모의고사'], ['/practice', '파트별 연습'], ['/words', '발음 연습'], ['/chat', 'AI 튜터'], ['/templates', '답안 템플릿'], ['/friends', '친구']];
   return (
     <div className="app">
       <header className="topbar">

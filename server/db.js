@@ -104,6 +104,31 @@ CREATE TABLE IF NOT EXISTS tk_overrides (
   image_url TEXT NOT NULL,
   PRIMARY KEY (teacher_id, item_key)
 );
+
+-- AI 튜터 대화 (본인만 볼 수 있음)
+CREATE TABLE IF NOT EXISTS tk_chats (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL DEFAULT 'tutor',
+  title TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS tk_idx_chats_user ON tk_chats(user_id);
+CREATE TABLE IF NOT EXISTS tk_chat_messages (
+  id SERIAL PRIMARY KEY,
+  chat_id INTEGER NOT NULL REFERENCES tk_chats(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS tk_idx_chat_messages_chat ON tk_chat_messages(chat_id);
+-- 하루 사용량 (대화를 지워도 줄지 않는다)
+CREATE TABLE IF NOT EXISTS tk_chat_usage (
+  user_id INTEGER NOT NULL REFERENCES tk_users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day)
+);
 `;
 
 const SQLITE_SCHEMA = PG_SCHEMA
