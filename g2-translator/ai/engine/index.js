@@ -118,6 +118,18 @@ Examples:
 ${ko.map((k, i) => `${k} -> ${EXAMPLES[lang][i]}`).join('\n')}`;
 };
 
+const T_SPACE = `Fix the spacing of a Korean sentence. Keep every letter and mark, change only where the spaces are. Output only the sentence.
+
+Examples:
+오 늘 저녁 에 시간 괜 찮으세요? -> 오늘 저녁에 시간 괜찮으세요?
+저 는 매운 음 식을 잘못 먹 어요. -> 저는 매운 음식을 잘 못 먹어요.
+그거 얼마 예요 -> 그거 얼마예요`;
+// 글자는 그대로 두고 띄어쓰기만 고를 수 있게 하는 규칙
+export const spacingRule = (text) => {
+  const c = [...text.replace(/\s+/g, '')];
+  return `root ::= ${c.map((x, i) => `${JSON.stringify(x)}${i < c.length - 1 && /[\p{L}\p{N}]/u.test(c[i + 1]) ? ' " "?' : ''}`).join(' ')}`;
+};
+
 export class Engine {
   constructor({ stt, llm, memory, voice = null, now = Date.now }) {
     Object.assign(this, { stt, llm, memory, voice, now });
@@ -160,6 +172,7 @@ export class Engine {
     this.last = this.now();
     const h = heard ?? (audio ? await this.listen(audio, lang) : { text: String(text || '').trim(), lang });
     if (!h.text) return { text: '', lang: h.lang, ko: '', mine: false };
+    if (h.loose) { h.text = await this.#space(h.text); h.loose = false; }
     // 목소리로 확실히 알면 그것을, 아니면 안경이 알려 준 것을 믿는다
     speaker = this.voice?.who(h.voice) || speaker;
     const korean = h.lang === 'ko' || (!h.lang && /[가-힣]/.test(h.text));
@@ -257,7 +270,7 @@ export class Engine {
   async say({ audio, text, onHeard }) {
     this.last = this.now();
     const h = audio ? await this.stt.transcribe(audio, 'ko') : { text: String(text || '').trim() };
-    const ko = h.text;
+    const ko = h.loose ? await this.#space(h.text) : h.text;
     if (ko) this.voice?.add(h.voice); // 링을 누르고 말한 것은 확실히 나
     if (!ko) return { ko: '', en: '', pron: '' };
     onHeard?.(ko);
@@ -272,6 +285,12 @@ export class Engine {
     if (!h.text || !h.voice || h.seconds < 4) return false;
     this.voice.enroll(h.voice);
     return true;
+  }
+
+  async #space(text) {
+    if (text.length < 4) return text;
+    const [out = text] = await this.llm.lines('space', { system: T_SPACE, rule: spacingRule(text), priority: PRIORITY.reply, maxTokens: 40 + text.length * 2, prompt: `${text} ->` });
+    return out.replace(/\s/g, '') === text.replace(/\s/g, '') ? out : text;
   }
 
   async #answer(ko) {

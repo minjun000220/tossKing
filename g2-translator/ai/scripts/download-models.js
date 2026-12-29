@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { SPEAKER, VAD, WHISPER, llmSpec, root } from './models.js';
+import { SPEAKER, SPEECH, VAD, llmSpec, root, speechModels } from './models.js';
 
 // 큰 파일이라 중간에 끊기면 받은 곳부터 이어받는다. open(헤더) 은 매번 새로 연결한다.
 async function download(name, open, dest, { size, digest }) {
@@ -47,12 +47,14 @@ async function fetchTo(name, open, tmp, size) {
 
 fs.mkdirSync(root, { recursive: true });
 
-if (!fs.existsSync(path.join(root, WHISPER.dir))) {
-  const tar = path.join(root, 'whisper.tar.bz2');
-  await download('음성 인식 모델', (headers) => fetch(WHISPER.url, { headers }), tar, WHISPER);
-  const r = spawnSync('tar', ['xjf', 'whisper.tar.bz2'], { cwd: root, stdio: 'inherit' });
-  if (r.status !== 0) { fs.rmSync(path.join(root, WHISPER.dir), { recursive: true, force: true }); throw new Error('압축을 풀지 못했습니다 (tar, bzip2 필요)'); }
-  fs.rmSync(tar);
+for (const k of speechModels()) {
+  const m = SPEECH[k];
+  if (fs.existsSync(path.join(root, m.dir))) continue;
+  const tar = `${k}.tar.bz2`;
+  await download(m.name, (headers) => fetch(m.url, { headers }), path.join(root, tar), m);
+  const r = spawnSync('tar', ['xjf', tar], { cwd: root, stdio: 'inherit' });
+  if (r.status !== 0) { fs.rmSync(path.join(root, m.dir), { recursive: true, force: true }); throw new Error('압축을 풀지 못했습니다 (tar, bzip2 필요)'); }
+  fs.rmSync(path.join(root, tar));
 }
 
 if (!fs.existsSync(path.join(root, VAD.file))) await download('목소리 감지 모델', (headers) => fetch(VAD.url, { headers }), path.join(root, VAD.file), VAD);

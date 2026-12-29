@@ -8,6 +8,8 @@ import { Scheduler } from '../engine/llm.js';
 import { Engine } from '../engine/index.js';
 import { decodeAudio, normalize, rms } from '../engine/audio.js';
 import { collapseRepeats } from '../engine/repeats.js';
+import { guessLang } from '../engine/languages.js';
+import { spacingRule } from '../engine/index.js';
 import { speak } from '../engine/speak.js';
 import { Voice } from '../engine/voice.js';
 import { analyze } from '../engine/style.js';
@@ -285,4 +287,12 @@ test('답변 언어를 바꾸면 그 언어로 지시하고 발음도 그 언어
   assert.equal(await speak('私は韓国から来ました。', 'ja'), '와따시와 캉꼬꾸까라 키마시따.');
   assert.equal(await speak('No puedo ir mañana.', 'es'), '노 뿌에도 이르 마냐나.');
   assert.equal(await speak('谢谢', 'zh'), '씨에씨에');
+});
+
+test('인식한 글로 유럽어를 가려낸다', () => {
+  for (const [t, l] of [['What is the article mainly about?', 'en'], ['Sounds good.', 'en'], ['¿Dónde está el baño?', 'es'], ['Me gusta mucho.', 'es'], ['Je ne sais pas.', 'fr'], ["C'est très bon.", 'fr'], ['Wo ist der Bahnhof?', 'de'], ['Danke schön.', 'de'], ['Как дела?', 'ru']]) assert.equal(guessLang(t), l, t);
+});
+
+test('띄어쓰기 규칙은 글자를 하나도 바꿀 수 없다', () => {
+  assert.equal(spacingRule('저 는 "네".'), 'root ::= "저" " "? "는" "\\"" " "? "네" "\\"" "."');
 });

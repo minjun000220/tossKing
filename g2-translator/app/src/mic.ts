@@ -19,8 +19,10 @@ export class Mic {
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
     const node = new AudioWorkletNode(ctx, 'tap');
-    const low = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 7000 }); // 16kHz 로 줄이기 전에 고음 제거
-    ctx.createMediaStreamSource(stream).connect(low).connect(node);
+    // 16kHz 로 줄이기 전에 고음을 가파르게 거른다. 덜 거르면 고음이 접혀 들어와 s, t, f 소리가 흐려진다.
+    let from: AudioNode = ctx.createMediaStreamSource(stream);
+    for (const q of [-5.9, -4.4, -0.9, 8.2]) from = from.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 7000, Q: q }));
+    from.connect(node);
     const step = ctx.sampleRate / 16000;
     let pos = 0; let last = 0; let n = 0;
     let out = new Int16Array(1600);

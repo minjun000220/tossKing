@@ -3,7 +3,7 @@ import { Vad } from './vad.js';
 
 const RATE = 16000;
 const PRE = 0.3 * RATE;
-const INTERIM = 1.5 * RATE; // 말하는 중에 이만큼 새로 쌓일 때마다 중간 번역
+const INTERIM = 1 * RATE; // 말하는 중에 이만큼 새로 쌓일 때마다 중간 번역
 const KEEP = 40 * RATE; // 지난 소리 보관 (가장 긴 말 + 여유)
 
 // 작게 들어오는 마이크도 목소리 감지가 되도록 서서히 크기를 맞춘다. 원본은 그대로 보관한다.

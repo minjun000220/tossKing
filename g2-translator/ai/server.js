@@ -114,7 +114,7 @@ export async function loadEngine() {
   const threads = Number(process.env.AI_THREADS) || undefined;
   const llm = await Llm.load(m.llm, { threads, gpu: process.env.AI_GPU === 'off' ? false : 'auto' });
   const memoryFile = process.env.AI_MEMORY || path.join(here, 'data/memory.json');
-  const engine = new Engine({ llm, stt: await SttProcess.start(m.whisper, m.vad, m.speaker, threads || 4), memory: new Memory(memoryFile), voice: new Voice(path.join(path.dirname(memoryFile), 'voice.json')) });
+  const engine = new Engine({ llm, stt: await SttProcess.start(m, threads || 4), memory: new Memory(memoryFile), voice: new Voice(path.join(path.dirname(memoryFile), 'voice.json')) });
   await engine.warmUp();
   return engine;
 }

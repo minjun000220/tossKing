@@ -70,6 +70,28 @@ node install-app.mjs
 node install-app.mjs --uninstall
 ```
 
+## 폰에서 AI 까지 돌리기 (안드로이드, 시험 중)
+
+맥 없이 폰만으로 쓰는 방법입니다. 메모리 12GB 이상, 빈 공간 10GB 이상이 필요합니다. 배터리가 빨리 닳고 뜨거워질 수 있습니다.
+
+1. [Termux](https://f-droid.org/packages/com.termux/) 를 F-Droid 에서 설치합니다. (플레이 스토어 판은 다릅니다)
+2. Termux 를 열고 아래를 붙여 넣습니다. 설치 뒤 이 폰이 얼마나 빠른지 알려 줍니다.
+
+```bash
+curl -fL https://raw.githubusercontent.com/minjun000220/tossKing/claude/gallant-tesla-gb3lre/g2-translator/phone.sh -o phone.sh && bash phone.sh speed
+```
+
+3. 쓸 만하면 AI 를 켭니다.
+
+```bash
+bash phone.sh
+```
+
+4. 폰의 크롬에서 http://localhost:8787 을 열어 먼저 시험합니다.
+5. 안경에서 쓰려면 맥 화면에 [폰용 QR](docs/phone-qr.png) 을 띄워 놓고 Even 앱의 Even Hub 에서 찍습니다.
+
+중간에 `signal 9` 로 꺼지면 폰 설정의 개발자 옵션에서 "하위 프로세스 제한 사용 안 함"(이름이 조금 다를 수 있음)을 켜고, Termux 의 배터리 설정을 "제한 없음"으로 바꾸세요.
+
 ## 판매하기 전에
 
 유럽어 발음에 쓰는 `espeak-ng` 는 GPL-3.0 입니다. 이 프로그램을 남에게 나눠 주거나 팔 때는 소스 공개 의무가 생길 수 있으니, 그 전에 다른 부품으로 바꾸거나 전문가에게 확인하세요.

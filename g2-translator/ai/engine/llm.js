@@ -49,7 +49,7 @@ export class Llm {
     llm.llama = await getLlama({ gpu: gpu === false ? false : 'auto', logLevel: 'error' });
     llm.model = await llm.llama.loadModel({ modelPath });
     // swaFullCache 가 없으면 지시문을 재사용할 때 앞부분 기억이 깨져 몇 번 뒤부터 엉뚱한 말을 지어낸다
-    llm.context = await llm.model.createContext({ contextSize: 2048, sequences: 3, swaFullCache: true, ...(threads ? { threads } : {}) });
+    llm.context = await llm.model.createContext({ contextSize: 2048, sequences: 4, swaFullCache: true, ...(threads ? { threads } : {}) });
     llm.sequences = {};
     llm.grammars = new Map();
     llm.scheduler = new Scheduler();
@@ -61,12 +61,13 @@ export class Llm {
   // 한 줄에 답 하나씩, 정확히 count 줄을 쓰게 한다. 형식 기호를 안 쓰니 JSON 보다 두 배쯤 빠르다.
   // system 이 같은 작업(task)은 같은 자리를 써서 지시문을 다시 읽지 않는다.
   // onText(지금까지의 글) 은 글자가 나올 때마다 불린다. 밀려났다가 다시 하면 처음부터 다시 불린다.
-  async lines(task, { system, prompt, kind, count = 1, priority, signal, maxTokens = 200, temperature = 0, onText }) {
+  async lines(task, { system, prompt, kind, rule, count = 1, priority, signal, maxTokens = 200, temperature = 0, onText }) {
+    // rule 을 주면 이번에만 쓰는 규칙이라 기억해 두지 않는다
     const key = `${kind}${count}`;
-    if (!this.grammars.has(key)) {
+    if (!rule && !this.grammars.has(key)) {
       this.grammars.set(key, await this.llama.createGrammar({ grammar: `root ::= ${Array(count).fill('line').join(' "\\n" ')}\n${LINE[kind]}` }));
     }
-    const grammar = this.grammars.get(key);
+    const grammar = rule ? await this.llama.createGrammar({ grammar: rule }) : this.grammars.get(key);
     return this.scheduler.run(priority, async (sig) => {
       this.sequences[task] ??= this.context.getSequence();
       const session = new LlamaChatSession({ contextSequence: this.sequences[task], systemPrompt: system, autoDisposeSequence: false });
