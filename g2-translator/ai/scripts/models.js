@@ -13,6 +13,10 @@ export const WHISPER = {
   dir: 'sherpa-onnx-whisper-turbo', size: 563790207, digest: 'b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22',
   url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2',
 };
+export const VAD = {
+  file: 'silero_vad.onnx', size: 643854, digest: '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6',
+  url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx',
+};
 export const root = ROOT;
 export const llmSpec = () => {
   const s = LLM[process.env.AI_SIZE || 'normal'];
@@ -21,7 +25,7 @@ export const llmSpec = () => {
 };
 
 export function modelPaths() {
-  const p = { llm: path.join(ROOT, llmSpec().file), whisper: path.join(ROOT, WHISPER.dir) };
+  const p = { llm: path.join(ROOT, llmSpec().file), whisper: path.join(ROOT, WHISPER.dir), vad: path.join(ROOT, VAD.file) };
   for (const f of Object.values(p)) if (!fs.existsSync(f)) throw new Error(`모델이 없습니다: ${f}\n먼저 npm run models 를 실행하세요.`);
   return p;
 }

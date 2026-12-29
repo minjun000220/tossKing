@@ -58,18 +58,32 @@ export class Llm {
 
   get device() { return this.llama.gpu || 'cpu'; }
 
-  // system 이 같은 작업(task)은 같은 자리를 써서, 지시문을 다시 읽지 않고 바로 시작한다
-  async json(task, { system, prompt, schema, priority, signal, maxTokens = 200, temperature = 0 }) {
-    const key = JSON.stringify(schema);
-    if (!this.grammars.has(key)) this.grammars.set(key, await this.llama.createGrammarForJsonSchema(schema));
+  // 한 줄에 답 하나씩, 정확히 count 줄을 쓰게 한다. 형식 기호를 안 쓰니 JSON 보다 두 배쯤 빠르다.
+  // system 이 같은 작업(task)은 같은 자리를 써서 지시문을 다시 읽지 않는다.
+  // onText(지금까지의 글) 은 글자가 나올 때마다 불린다. 밀려났다가 다시 하면 처음부터 다시 불린다.
+  async lines(task, { system, prompt, kind, count = 1, priority, signal, maxTokens = 200, temperature = 0, onText }) {
+    const key = `${kind}${count}`;
+    if (!this.grammars.has(key)) {
+      this.grammars.set(key, await this.llama.createGrammar({ grammar: `root ::= ${Array(count).fill('line').join(' "\\n" ')}\n${LINE[kind]}` }));
+    }
     const grammar = this.grammars.get(key);
     return this.scheduler.run(priority, async (sig) => {
       this.sequences[task] ??= this.context.getSequence();
       const session = new LlamaChatSession({ contextSequence: this.sequences[task], systemPrompt: system, autoDisposeSequence: false });
+      let text = '';
       try {
-        const out = await session.prompt(prompt, { grammar, temperature, maxTokens, signal: sig });
-        return grammar.parse(out);
+        const out = await session.prompt(prompt, {
+          grammar, temperature, maxTokens, signal: sig, onTextChunk: onText && ((c) => { text += c; onText(text); }),
+        });
+        return out.split('\n').map((l) => l.trim()).filter(Boolean);
       } finally { session.dispose(); }
     }, signal);
   }
 }
+
+// 첫 글자를 제한해 모델이 "The user wants..." 같은 혼잣말을 시작하지 못하게 한다
+const LINE = {
+  korean: `line ::= start [^\\n<>{}*#]+\nstart ::= [가-힣0-9] | [A-Z] [A-Z0-9]* [가-힣 ]`,
+  reply: `line ::= [가-힣0-9] [^\\n<>{}*#()"a-z:]{1,45}`,
+  english: `line ::= [A-Z0-9] [^\\n<>{}*#가-힣()]+`,
+};

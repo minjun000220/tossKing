@@ -30,3 +30,31 @@ export function rms(samples) {
   for (const x of samples) s += x * x;
   return samples.length ? Math.sqrt(s / samples.length) : 0;
 }
+
+export function resample16k({ samples, sampleRate }) {
+  if (sampleRate === 16000) return samples;
+  const r = sampleRate / 16000;
+  const out = new Float32Array(Math.floor(samples.length / r));
+  for (let i = 0; i < out.length; i++) { // 줄일 때는 구간 평균으로 (고음이 접혀 잡음이 되는 것을 줄인다)
+    const a = i * r; const from = Math.floor(a); const to = Math.max(from + 1, Math.min(samples.length, Math.ceil(a + r)));
+    let s = 0;
+    for (let k = from; k < to; k++) s += samples[k];
+    out[i] = s / (to - from);
+  }
+  return out;
+}
+
+// 멀리서 작게 들린 말도 또렷한 크기로 키운다
+export function normalize(samples, target = 0.08) {
+  let mean = 0;
+  for (const x of samples) mean += x;
+  mean /= samples.length || 1;
+  // 침묵이 섞여도 말소리 크기를 기준으로 삼도록, 0.1초 조각 중 큰 쪽의 크기를 쓴다
+  const levels = [];
+  for (let i = 0; i < samples.length; i += 1600) levels.push(rms(samples.subarray(i, i + 1600)));
+  levels.sort((a, b) => a - b);
+  const level = levels[Math.floor(levels.length * 0.8)] || 0;
+  if (level < 1e-5) return samples;
+  const gain = Math.min(200, target / level);
+  return samples.map((x) => Math.max(-1, Math.min(1, (x - mean) * gain)));
+}

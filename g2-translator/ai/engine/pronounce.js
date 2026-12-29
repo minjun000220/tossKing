@@ -118,6 +118,7 @@ function connect(ws) {
     // 단어 안: t/d 가 모음 사이 + 뒤 모음이 약하면 ㄹ 소리, nt 뒤 약한 모음이면 t 탈락
     for (let k = 1; k < a.length - 1; k++) {
       if (!isV(a[k + 1]) || !(stress(a[k + 1]) === 0 || a[k + 1] === 'IY2')) continue;
+      if (/^(AH|IH)0$/.test(a[k + 1]) && a[k + 2] === 'N' && a[k - 1] !== 'N') continue; // didn't → 디든, button → 버튼
       const prev = base(a[k - 1]);
       if ((a[k] === 'T' || a[k] === 'D') && (isV(a[k - 1]) || prev === 'R')) a[k] = 'DX';
       else if (a[k] === 'T' && prev === 'N' && isV(a[k - 2])) a.splice(k, 1);
@@ -212,6 +213,7 @@ export function toHangul(p) {
     let [n, off] = [...NUC[b]];
     if (b === 'AO' && next && base(next) === 'R') n = 'ㅗ';
     if (b === 'AH' && stress(v) === 0 && next === 'L' && !p[i + 2] && c && !['L', 'R'].includes(c)) n = 'ㅡ'; // people → 피플
+    if (b === 'AH' && stress(v) === 0 && next === 'N' && (c === 'T' || c === 'D')) n = 'ㅡ'; // button → 버튼
     if (b === 'OW' && isV(next)) off = null; // going → 고잉
     let l = c ? ONSET[c] : 'ㅇ';
     if (c && TENSE[c] && p[i - 2] === 'S' && !g && stress(v) > 0) l = TENSE[c]; // stop → 스땁

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { WHISPER, llmSpec, root } from './models.js';
+import { VAD, WHISPER, llmSpec, root } from './models.js';
 
 async function download(name, res, dest, { size, digest }) {
   if (!res.ok) throw new Error(`${name} 다운로드 실패: HTTP ${res.status}`);
@@ -34,6 +34,8 @@ if (!fs.existsSync(path.join(root, WHISPER.dir))) {
   if (r.status !== 0) { fs.rmSync(path.join(root, WHISPER.dir), { recursive: true, force: true }); throw new Error('압축을 풀지 못했습니다 (tar, bzip2 필요)'); }
   fs.rmSync(tar);
 }
+
+if (!fs.existsSync(path.join(root, VAD.file))) await download('목소리 감지 모델', await fetch(VAD.url), path.join(root, VAD.file), VAD);
 
 const llm = llmSpec();
 const dest = path.join(root, llm.file);

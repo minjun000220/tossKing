@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { analyze } from './style.js';
 
 const MAX = 3000;
 const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -23,13 +24,6 @@ function sentences(s) {
   return main.length ? main : all;
 }
 
-function speechLevel(ko) {
-  const s = ko.trim().replace(/[.!?~…\s]+$/u, '');
-  if (/(니다|니까|십시오)$/.test(s)) return 'formal';
-  if (/(요|죠)$/.test(s)) return 'polite';
-  return 'casual';
-}
-
 export class Memory {
   constructor(file) {
     this.file = file;
@@ -38,16 +32,19 @@ export class Memory {
     this.vectors = new Map();
   }
 
-  // kind: spoken = 직접 말한 답, chosen = 추천에서 고른 답
-  learn({ heard = '', ko, en = '', kind }) {
+  // kind: spoken = 직접 말한 답, chosen = 추천에서 고른 답, imported = 가져온 옛 대화
+  learn(x) { const item = this.#add(x); if (item) this.#save(); return item; }
+
+  learnMany(list) { const n = list.filter((x) => this.#add(x)).length; this.#save(); return n; }
+
+  #add({ heard = '', ko, en = '', kind }) {
     const text = String(ko || '').trim();
     if (!text) return null;
     const same = this.items.find((x) => norm(x.ko) === norm(text) && norm(x.heard) === norm(heard));
-    if (same) { same.count += 1; same.at = Date.now(); if (en) same.en = en; if (kind === 'spoken') same.kind = kind; this.#save(); return same; }
+    if (same) { same.count += 1; same.at = Date.now(); if (en) same.en = en; if (kind === 'spoken') same.kind = kind; return same; }
     const item = { id: randomUUID(), heard, ko: text, en, kind, count: 1, at: Date.now() };
     this.items.push(item);
     if (this.items.length > MAX) this.items.sort((a, b) => a.at - b.at).splice(0, this.items.length - MAX);
-    this.#save();
     return item;
   }
 
@@ -88,14 +85,11 @@ export class Memory {
       .slice(0, limit);
   }
 
-  // 평소 말투 요약. 직접 말한 문장만 근거로 삼는다 (추천에서 고른 문장은 AI 말투라서 제외).
+  // 내 말투와 대화 방식. 내가 직접 한 말만 근거로 삼는다 (추천에서 고른 문장은 AI 말투라서 제외).
   style() {
-    const mine = this.items.filter((x) => x.kind === 'spoken').sort((a, b) => b.at - a.at).slice(0, 200);
-    if (mine.length < 3) return null;
-    const n = { formal: 0, polite: 0, casual: 0 };
-    for (const x of mine) n[speechLevel(x.ko)] += 1;
-    const level = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0];
-    return { level, length: Math.round(mine.reduce((s, x) => s + x.ko.length, 0) / mine.length), recent: mine.slice(0, 6).map((x) => x.ko) };
+    const mine = this.items.filter((x) => x.kind !== 'chosen').sort((a, b) => b.at - a.at).slice(0, 300);
+    const s = analyze(mine.map((x) => x.ko));
+    return s && { ...s, recent: mine.slice(0, 8).map((x) => x.ko) };
   }
 
   #vectors(x) {
@@ -112,5 +106,5 @@ export class Memory {
   }
 }
 
-const weight = (x) => (x.kind === 'spoken' ? 1.15 : 1) * (1 + Math.min(5, x.count - 1) * 0.05);
+const weight = (x) => ({ spoken: 1.15, chosen: 1, imported: 0.9 }[x.kind] || 1) * (1 + Math.min(5, x.count - 1) * 0.05);
 export const sameText = (a, b) => norm(a) === norm(b);

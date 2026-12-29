@@ -1,9 +1,10 @@
-// 실제 모델로 품질과 속도를 재는 평가. node scripts/eval.js [translate|talk|speech 폴더]
+// 실제 모델로 품질과 속도를 재는 평가. node scripts/eval.js [translate|talk|suggest|persona|speech 폴더]
 // speech: 폴더 안의 <언어코드>*.wav 를 모두 인식해 본다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { decodeAudio } from '../engine/audio.js';
+import { speechLevel } from '../engine/style.js';
 
 process.env.AI_MEMORY = path.join(os.tmpdir(), `g2-eval-${process.pid}.json`); // 진짜 기억은 건드리지 않는다
 const { loadEngine } = await import('../server.js');
@@ -36,6 +37,38 @@ if (mode === 'translate') {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.wav')).sort()) {
     await timed(f, () => e.stt.transcribe(decodeAudio(fs.readFileSync(path.join(dir, f)))), (r) => r.text && f.startsWith(r.lang));
   }
+} else if (mode === 'suggest') {
+  const LINES = process.argv[3] ? [process.argv.slice(3).join(' ')] : ['Do you have any allergies?', 'So, what do you do for a living?', 'Your total is $32.50. Would you like a bag?', "I'm so sorry, but we're fully booked tonight.", 'How long are you staying in the US?', 'My dog passed away last week.', 'Could you help me move this table?', 'What do you think about our new proposal?',
+    'Would you like to grab dinner with us tomorrow night?', 'Is this seat taken?'];
+  for (const text of LINES) {
+    e.reset();
+    await e.hear({ text, lang: 'en' });
+    const t = Date.now(); let first;
+    await timed(text, async () => (await e.suggest({ onReply: () => { first ??= Date.now() - t; } })).map((x) => x.ko), (x) => new Set(x).size === 4 && x.every((k) => k.length <= 45));
+    console.log(`     첫 번째 답은 ${(first / 1000).toFixed(1)}초`);
+  }
+} else if (mode === 'persona') {
+  // 말투가 다른 세 사람에게 같은 질문을 했을 때 추천이 각자 말투로 나오는지
+  const PEOPLE = {
+    formal: ['네, 알겠습니다.', '확인 후 말씀드리겠습니다.', '그 부분은 조금 어렵습니다.', '감사합니다. 검토해 보겠습니다.', '혹시 일정이 어떻게 되십니까?'],
+    casual: ['아 진짜? 완전 좋아', '난 좀 힘들 것 같아 ㅋㅋ', '아 오케이 언제 볼까?', '배고파 밥 먹자', '오 대박 ㅋㅋ'],
+    polite: ['아 네네 좋아요!', '저는 좀 힘들 것 같아요 ㅠㅠ', '오 진짜요? 신기하네요!', '혹시 몇 시쯤 괜찮으세요?', '네네 그렇게 할게요!'],
+  };
+  let hit = 0; let all = 0;
+  for (const [level, texts] of Object.entries(PEOPLE)) {
+    e.memory.clear();
+    e.memory.learnMany(texts.map((ko) => ({ ko, kind: 'imported' })));
+    for (const text of ['Would you like to come hiking with us this Sunday?', 'What kind of music are you into?']) {
+      e.reset();
+      await e.hear({ text, lang: 'en' });
+      const r = await e.suggest();
+      const n = r.filter((x) => speechLevel(x.ko) === level).length;
+      hit += n; all += r.length;
+      console.log(`${level} ${n}/${r.length} ${text} → ${r.map((x) => x.ko).join(' / ')}`);
+    }
+  }
+  console.log(`말투 일치 ${hit}/${all}`);
+  if (hit / all < 0.85) bad += 1;
 } else {
   const four = (r) => r.length === 4 && new Set(r.map((x) => x.ko)).size === 4;
   await timed('듣기', () => e.hear({ text: 'Would you like to grab dinner with us tomorrow night?', lang: 'en' }));
