@@ -17,7 +17,7 @@ const store = {
 let saved: Partial<Settings> = {};
 try { saved = JSON.parse(await store.load('settings') || '{}'); } catch { /* 깨진 설정은 버린다 */ }
 const settings: Settings = {
-  server: saved.server || location.origin,
+  server: saved.server || import.meta.env.VITE_SERVER || location.origin,
   token: saved.token || '',
   lang: saved.lang || '',
 };
@@ -160,5 +160,6 @@ if (glasses) {
     if (t.value.trim()) { client.send({ type: 'text', text: t.value }); t.value = ''; }
   };
 }
+if (import.meta.env.VITE_SERVER && !settings.token) $<HTMLDetailsElement>('link').open = true; // 설치한 앱은 처음 한 번 암호를 넣어야 한다
 client.connect();
 draw();

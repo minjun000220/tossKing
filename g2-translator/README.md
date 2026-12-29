@@ -42,3 +42,24 @@ node start.mjs --small
 
 - `ai/` 음성 인식, 번역, 추천, 말투 학습, 발음 ([설명](ai/README.md))
 - `app/` 안경 화면과 노트북 시험 화면. `controller.ts` 가 화면 내용을 정하고, 안경과 노트북이 같은 코드를 씁니다.
+
+## 진짜 앱처럼 설치하기 (맥 + 휴대폰)
+
+QR 없이 Even 앱 목록에서 바로 열어 쓰는 방법입니다. 심사를 받지 않는 나만의 앱(Private build)입니다. 집 밖에서도 되지만 **맥이 켜져 있고 인터넷에 연결되어 있어야** 합니다.
+
+1. 맥과 휴대폰에 [Tailscale](https://tailscale.com/download) 을 설치하고 같은 계정으로 로그인합니다. 내 기기끼리만 암호화해서 이어 주는 앱입니다.
+2. 이 폴더를 홈 폴더로 옮깁니다. (다운로드, 데스크탑, 문서 폴더에서는 맥이 자동 실행을 막습니다)
+3. 터미널에서 이 폴더로 가서 실행합니다. Tailscale 이 HTTPS 를 켜라는 주소를 보여 주면 열어서 켠 뒤 다시 실행합니다.
+
+```bash
+node install-app.mjs
+```
+
+4. 화면에 나온 안내대로 설치 파일을 https://hub.evenrealities.com 에 올리고, Even 앱의 Me → Apps → Private builds 에서 설치합니다.
+5. 앱을 열어 "AI 연결 설정"에 접속 암호를 한 번 넣습니다.
+
+이 명령은 맥에 로그인할 때 AI 가 저절로 켜지게 하고, 전원에 꽂혀 있는 동안 맥이 잠들지 않게 합니다. 되돌리려면:
+
+```bash
+node install-app.mjs --uninstall
+```
