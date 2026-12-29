@@ -1,0 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = process.env.AI_MODELS || path.join(path.dirname(fileURLToPath(import.meta.url)), '../models');
+
+// 언어 모델은 두 가지. 기본은 e4b, 컴퓨터가 느리면 AI_SIZE=small.
+const LLM = {
+  normal: { file: 'gemma4-e4b.gguf', size: 5101713536, digest: 'ae2cc9698814895d6e67f4fb5cca1ad37ac58643021b6eb76e5c6eb51d43932f' },
+  small: { file: 'gemma4-e2b.gguf', size: 3106738272, digest: '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8' },
+};
+export const WHISPER = {
+  dir: 'sherpa-onnx-whisper-turbo', size: 563790207, digest: 'b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22',
+  url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2',
+};
+export const root = ROOT;
+export const llmSpec = () => {
+  const s = LLM[process.env.AI_SIZE || 'normal'];
+  if (!s) throw new Error('AI_SIZE 는 normal 또는 small 입니다');
+  return s;
+};
+
+export function modelPaths() {
+  const p = { llm: path.join(ROOT, llmSpec().file), whisper: path.join(ROOT, WHISPER.dir) };
+  for (const f of Object.values(p)) if (!fs.existsSync(f)) throw new Error(`모델이 없습니다: ${f}\n먼저 npm run models 를 실행하세요.`);
+  return p;
+}
