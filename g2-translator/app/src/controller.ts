@@ -35,8 +35,11 @@ export function twoLines(s: string, max: number) {
 
 export const ENROLL = '안녕하세요, 반갑습니다. 저는 한국에서 왔고 오늘은 친구를 만나러 왔어요. 이 근처에 맛있는 식당이 있나요?';
 
+// list = 추천에만, all = 추천과 내 답변 모두, none = 발음만
+export type Meaning = 'list' | 'all' | 'none';
+
 export class Controller {
-  pronOnly = true; // 추천과 내 답변을 발음만 보여 준다. 끄면 뜻도 함께 보여 준다
+  meaning: Meaning = 'list'; // 한국어 뜻을 어디에 보여 줄지
   enrolling = false;
   view: 'home' | 'recording' | 'thinking' | 'answer' | 'full' = 'home';
   online = false;
@@ -131,10 +134,10 @@ export class Controller {
   screen(): Screen {
     if (this.view === 'recording' && this.enrolling) return { kind: 'answer', body: `● 끊지 말고 읽어 주세요\n\n${ENROLL}`, status: '다 읽으면 저절로 끝나요 · 두 번 눌러 취소' };
     if (this.view === 'recording') return { kind: 'answer', body: '● 한국어로 말하세요', status: '다 말하면 저절로 끝나요 · 두 번 눌러 취소' };
-    if (this.view === 'thinking') return { kind: 'answer', body: this.pronOnly ? '바꾸는 중…' : `${this.said}\n\n바꾸는 중…`, status: '' };
+    if (this.view === 'thinking') return { kind: 'answer', body: this.meaning !== 'all' ? '바꾸는 중…' : `${this.said}\n\n바꾸는 중…`, status: '' };
     if (this.view === 'answer' && this.answer) {
       const { ko, en, pron } = this.answer;
-      return { kind: 'answer', body: this.pronOnly ? pron : `${ko}\n${en}\n${pron}`, status: '누르면 돌아가기' };
+      return { kind: 'answer', body: this.meaning !== 'all' ? pron : `${ko}\n${en}\n${pron}`, status: '누르면 돌아가기' };
     }
     if (this.view === 'full') return { kind: 'answer', body: tail(this.past, 240), status: '누르면 돌아가기' };
     const mic = `${this.cursor < 0 ? '▶' : '　'}●`;
@@ -144,7 +147,7 @@ export class Controller {
         const [a, b] = twoLines(r.pron || '…', ROW_WIDTH);
         return `${this.cursor === i ? '▶' : '　'}${i + 1} ${a}\n　  ${b}`;
       };
-      const list = this.pronOnly ? this.replies.map(row) : this.replies.map((r, i) => `${this.cursor === i ? '▶' : '　'}${i + 1} ${clip(r.ko, ROW_WIDTH)}\n　  ${r.pron ? clip(r.pron, ROW_WIDTH) : '…'}`);
+      const list = this.meaning === 'none' ? this.replies.map(row) : this.replies.map((r, i) => `${this.cursor === i ? '▶' : '　'}${i + 1} ${clip(r.ko, ROW_WIDTH)}\n　  ${r.pron ? clip(r.pron, ROW_WIDTH) : '…'}`);
       return { kind: 'pick', heard: tail(this.past, PICK_HEARD_WIDTH), side: `${mic} 말하기\n${this.#mark()}`, list: list.join('\n') };
     }
     const heard = `${this.past} ${this.now || (this.hearing ? '…' : '')}`.trim();

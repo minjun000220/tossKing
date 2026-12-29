@@ -22,7 +22,7 @@ const settings: Settings = {
   token: saved.token || '',
   lang: saved.lang || '',
   reply: saved.reply || 'auto',
-  show: saved.show || 'pron',
+  meaning: saved.meaning || 'list',
 };
 // QR 로 열었을 때는 QR 에 담긴 암호와 이 화면을 보내 준 서버를 쓴다
 if (params.has('token')) {
@@ -34,7 +34,7 @@ keep();
 
 const client = new Client(settings, onEvent, (online, problem) => { app.connection(online, problem); draw(); if (online) void loadMemory(); });
 const app = new Controller((c) => client.send(c));
-app.pronOnly = settings.show === 'pron';
+app.meaning = settings.meaning;
 
 // ---------- 안경 화면 ----------
 function drawLens(s: Screen) {
@@ -117,8 +117,8 @@ $<HTMLSelectElement>('lang').value = settings.lang;
 $('lang').onchange = () => { client.setLang($<HTMLSelectElement>('lang').value); keep(); };
 $<HTMLSelectElement>('reply').value = settings.reply;
 $('reply').onchange = () => { client.setReply($<HTMLSelectElement>('reply').value); keep(); };
-$<HTMLSelectElement>('show').value = settings.show;
-$('show').onchange = () => { settings.show = $<HTMLSelectElement>('show').value as Settings['show']; app.pronOnly = settings.show === 'pron'; keep(); draw(); };
+$<HTMLSelectElement>('show').value = settings.meaning;
+$('show').onchange = () => { app.meaning = settings.meaning = $<HTMLSelectElement>('show').value as Settings['meaning']; keep(); draw(); };
 let micOn = () => true;
 $('enroll').onclick = () => {
   if (!app.online || !micOn()) { $('voice').textContent = app.online ? '먼저 마이크를 켜 주세요.' : 'AI 에 연결된 뒤에 눌러 주세요.'; return; }

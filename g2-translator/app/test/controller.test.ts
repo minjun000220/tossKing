@@ -33,7 +33,7 @@ test('처음 커서는 직접 말하기라서 링을 누르면 바로 녹음한�
 
 test('추천을 골라 누르면 한국어, 영어, 발음이 세 줄로 나온다', () => {
   const { c, sent } = make();
-  c.pronOnly = false;
+  c.meaning = 'all';
   c.receive({ type: 'heard', langName: '영어', ko: '갈래요?', text: '' });
   c.receive({ type: 'replies', replies: four });
   c.gesture('down'); c.gesture('down'); c.gesture('click');
@@ -78,7 +78,6 @@ test('칸을 넘는 글은 줄이고, 번역은 최근 말이 보이게 한다',
 
 test('추천마다 뜻 아래에 소리 나는 발음이 고르기 전부터 보인다', () => {
   const { c } = make();
-  c.pronOnly = false;
   c.receive({ type: 'heard', langName: '영어', ko: '저녁 드실래요?', text: '' });
   c.receive({ type: 'reply', ko: '네, 좋아요.' });
   c.receive({ type: 'pron', ko: '네, 좋아요.', en: 'Yeah, sounds good.', pron: '예아, 싸운즈 굿.' });
@@ -108,6 +107,7 @@ test('추천이 뜬 동안 긴 번역은 위로 밀면 전부 보인다', () => 
 
 test('발음만 보기에서는 추천도 내 답변도 뜻 없이 발음만 나온다', () => {
   const { c } = make();
+  c.meaning = 'none';
   c.receive({ type: 'heard', langName: '영어', ko: '저녁 드실래요?', text: '' });
   c.receive({ type: 'replies', replies: four });
   const long = '예아, 아이드 러브 투 해브 디너 위드 유 투마로 나잇 앳 더 뉴 플레이스.';
@@ -135,4 +135,16 @@ test('목소리 등록은 읽을 문장을 보여 주고 결과를 알려 준다
   assert.match(s.kind === 'answer' ? s.body : '', /읽어 주세요/);
   c.receive({ type: 'enrolled', ok: true });
   assert.match(home(c).status, /기억했어요/);
+});
+
+test('처음 설정: 추천은 뜻과 발음, 내 답변은 발음만', () => {
+  const { c } = make();
+  c.receive({ type: 'heard', langName: '영어', ko: '갈래요?', text: '' });
+  c.receive({ type: 'replies', replies: four });
+  c.receive({ type: 'pron', ko: '네, 좋아요.', en: '', pron: '예아.' });
+  let s = c.screen();
+  assert.match(s.kind === 'pick' ? s.list : '', /1 네, 좋아요\.\n.*예아\./);
+  c.receive({ type: 'answer', ko: '네, 좋아요.', en: 'Yeah.', pron: '예아.' });
+  s = c.screen();
+  assert.equal(s.kind === 'answer' && s.body, '예아.');
 });

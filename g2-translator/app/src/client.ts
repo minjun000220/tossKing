@@ -1,7 +1,9 @@
 // AI 서버와의 실시간 연결. 끊기면 스스로 다시 붙는다.
 import type { ServerEvent } from './controller.ts';
 
-export type Settings = { server: string; token: string; lang: string; reply: string; show: 'pron' | 'both' };
+import type { Meaning } from './controller.ts';
+
+export type Settings = { server: string; token: string; lang: string; reply: string; meaning: Meaning };
 
 export class Client {
   #ws: WebSocket | null = null;
